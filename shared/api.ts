@@ -4,20 +4,31 @@ import { extractionSchema, mergedSummarySchema } from './extraction-schema'
 
 /** The HTTP contract between the app and the Worker: `POST /api/analyze`. */
 
-/** One request to the Worker carries at most this much text. */
-export const MAX_REQUEST_CHARS = 150_000
+/**
+ * One request to the Worker carries at most this much text. The size comes from the models, not
+ * from taste (decision 0005):
+ * - every model in the chain must be able to read any request. The smallest window is the
+ *   fallback's: Llama 3.3 70B on Workers AI reads 24,000 tokens, its answer included (8,192 are
+ *   kept for it), and the instructions take about 1,550. Measured with Llama's own tokenizer,
+ *   Polish text runs at 2.48 characters a token (the test contract: 19,511 characters, 7,855
+ *   tokens); 30,000 characters stay inside the window even at 2.2;
+ * - Gemini's free tier allows 250,000 input tokens a minute, and at most 12 requests a minute
+ *   pass the Worker: 12 requests of this size come to about 165,000 tokens.
+ */
+export const MAX_REQUEST_CHARS = 30_000
 
 /**
  * A document with more text than this is analysed in parts (F-08): the browser splits it at page
  * boundaries, the parts are analysed at the same time, and one more call merges their summaries.
+ * A part may end up longer than this by part of a page, so it is set below MAX_REQUEST_CHARS.
  */
-export const PART_CHARS = 60_000
+export const PART_CHARS = 25_000
 
 /**
  * At most this many parts: with the merge call, one long document makes MAX_PARTS + 1 requests,
  * which stays under the Worker's limit of 10 requests a minute per visitor.
  */
-export const MAX_PARTS = 5
+export const MAX_PARTS = 6
 
 /** The longest document the app analyses; a longer one is refused with a clear message. */
 export const MAX_DOCUMENT_CHARS = PART_CHARS * MAX_PARTS
