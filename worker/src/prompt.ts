@@ -6,7 +6,7 @@ import {
 } from './response-schemas'
 
 /** Sent back with every result, so a change in output can be traced to a change in the prompt. */
-export const PROMPT_VERSION = '2026-11-30.3'
+export const PROMPT_VERSION = '2026-11-30.4'
 
 export interface Prompt {
   system: string
@@ -32,7 +32,7 @@ GROUNDING
 3. Use only facts stated in the document: no outside knowledge, no assumed "typical" terms, no guessing. If something is not stated, use null or [].
 4. Never compute new figures: no sums, differences, currency conversions or totals. Every number you output must be written in the document; copy it exactly.
 5. "[[PAGE n | NO TEXT LAYER]]" marks a page that could not be read: never guess its content; you may only say that it exists. Text after "[[PAGE n | OCR]]" was recognised from a scan and may contain recognition errors.
-6. If an annex, amendment or later clause changes earlier terms, report the original and the changed terms with the date from which each applies, and present the changed terms as current in the summary and key points.
+6. If an annex, amendment or later clause changes earlier terms, report the original and the changed terms with the date from which each applies, and present the changed terms as current in the summary and key points: name the new amount, number or date itself, not only that a change exists.
 
 LANGUAGE
 7. "language" is the ISO 639-1 code (lowercase) of the main language of the document body. A short passage in another language, for example an English executive summary inside a Polish contract, does not change it.
