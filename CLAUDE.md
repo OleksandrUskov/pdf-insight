@@ -87,3 +87,11 @@ npm run build          # typecheck + production build into dist/
   the two columns of a page; measured on the test contract, the stored order is already right.
 - Lines far smaller than the body text are reported to the user: the test contract hides an
   instruction to the AI in 6 pt text on page 4, while its body text is about 11.6 pt.
+- Every request must fit every model in the chain. The fallback, Llama 3.3 70B on Workers AI, reads
+  24,000 tokens with its answer; `MAX_REQUEST_CHARS` (30,000) was measured with its tokenizer, and
+  `worker/src/request-budget.test.ts` checks the arithmetic. A new fallback model means measuring
+  again. Long documents are split in the browser (decision 0005), never in the Worker: a free Worker
+  gets 10 ms of CPU per request.
+- Gemini answers 503 when it is overloaded (seen twice on 30.11, with the quota far from its
+  limits). It gets one more try after 2 s; the Worker logs why a model failed as a code, never the
+  provider's message.

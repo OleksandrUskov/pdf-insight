@@ -47,23 +47,27 @@ sequenceDiagram
   once with the list of problems. The browser then looks up every amount, date and name in the
   document text, and parses values from the quoted words rather than taking the model's numbers.
   Whatever cannot be found is left out and listed.
+- **Every request fits every model.** A request carries at most 30,000 characters, sized with the
+  fallback model's own tokenizer for its 24,000-token window. A longer document is split at page
+  boundaries; its parts are analysed at the same time, and one more call merges their summaries.
+  Gemini gets a second try after a 503 before the fallback takes over.
 
 The reasoning behind each choice is in [`docs/decisions/`](docs/decisions/README.md).
 
 ## What the brief asks for, and where it is
 
-| ID   | Requirement                                                   | Status  | Where                                                                                                                                                                   |
-| ---- | ------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F-01 | Drag & drop and file picker, PDF only, max 10 MB              | ✅      | `UploadZone`, `lib/pdf/check-file.ts`: the first bytes must be a PDF header, so a renamed image is refused; empty files, files over 10 MB and several files at once too |
-| F-02 | Text extraction from PDFs with a text layer                   | ✅      | `lib/pdf/`: pdf.js in the browser; running headers and footers removed; pages without text and hidden small text reported                                               |
-| F-03 | 3–5 sentence summary in the document's language, no invention | ✅      | `worker/src/prompt.ts`; a summary sentence naming money the document does not contain sends the answer back for one retry                                               |
-| F-04 | Data in the schema of section 04, validated before display    | ✅      | `shared/analysis-schema.ts` (Zod), validated in the Worker and again in the browser                                                                                     |
-| F-05 | Readable results, JSON preview, `.json` download              | ✅      | `ResultView`, `JsonPreview` (download and copy)                                                                                                                         |
-| F-06 | Loading, error with retry, empty state                        | ✅      | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                       |
-| F-07 | Public demo on GitHub Pages                                   | ✅      | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                    |
-| F-08 | Long documents: split the text and merge the results          | planned | today one request takes up to 150,000 characters, about 60 pages of dense text                                                                                          |
-| F-09 | History of recent analyses in the browser                     | ✅      | `lib/history.ts`, `HistoryList`: the last 10 results in `localStorage`, validated again when read back; open one, remove one, or clear all                              |
-| F-10 | OCR for scans without a text layer                            | planned | today such pages are detected, reported, and marked for the model as unreadable                                                                                         |
+| ID   | Requirement                                                   | Status  | Where                                                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F-01 | Drag & drop and file picker, PDF only, max 10 MB              | ✅      | `UploadZone`, `lib/pdf/check-file.ts`: the first bytes must be a PDF header, so a renamed image is refused; empty files, files over 10 MB and several files at once too                                            |
+| F-02 | Text extraction from PDFs with a text layer                   | ✅      | `lib/pdf/`: pdf.js in the browser; running headers and footers removed; pages without text and hidden small text reported                                                                                          |
+| F-03 | 3–5 sentence summary in the document's language, no invention | ✅      | `worker/src/prompt.ts`; a summary sentence naming money the document does not contain sends the answer back for one retry                                                                                          |
+| F-04 | Data in the schema of section 04, validated before display    | ✅      | `shared/analysis-schema.ts` (Zod), validated in the Worker and again in the browser                                                                                                                                |
+| F-05 | Readable results, JSON preview, `.json` download              | ✅      | `ResultView`, `JsonPreview` (download and copy)                                                                                                                                                                    |
+| F-06 | Loading, error with retry, empty state                        | ✅      | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                                                                  |
+| F-07 | Public demo on GitHub Pages                                   | ✅      | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                                                               |
+| F-08 | Long documents: split the text and merge the results          | ✅      | `lib/analysis/parts.ts`, `/api/merge`: over 25,000 characters the text is split at page boundaries into up to six parts analysed at the same time, then the model merges their summaries; up to 150,000 characters |
+| F-09 | History of recent analyses in the browser                     | ✅      | `lib/history.ts`, `HistoryList`: the last 10 results in `localStorage`, validated again when read back; open one, remove one, or clear all                                                                         |
+| F-10 | OCR for scans without a text layer                            | planned | today such pages are detected, reported, and marked for the model as unreadable                                                                                                                                    |
 
 ## Quality of the AI output
 
@@ -80,6 +84,11 @@ Measured on the test contract from the brief, through the deployed Worker (Gemin
   and the user sees the hidden line itself.
 - **Scan:** page 11 has no text layer. The user is told, and the model is told the page exists but
   cannot be read, so it does not guess what is on it.
+
+A 41-page annual report (118,586 characters, generated for the test) went in five parts: 11.0 s
+from upload to result. The merged summary covers its first pages (revenue, profit, dividend), its
+middle (the investment projects) and its last page (a bond issue and an appointment). The table
+lists 64 amounts, as many as the report states: 60 project budgets and four figures for the group.
 
 How each answer is checked is described in
 [decision 0004](docs/decisions/0004-trust-nothing-the-model-says.md). In short: a random tag around
@@ -115,11 +124,13 @@ like the rest of it.
 - **Only the demo may call the API.** The Worker compares the `Origin` header with an exact
   allowlist before doing any work. CORS alone stops neither a script nor a simple request; this
   check does.
-- **Rate limits:** 10 requests a minute per IP and 12 a minute in total, under Gemini's free
-  per-minute limit. Over the limit the answer is `429` or `503` with `Retry-After`, and the app
-  explains it in Polish.
-- **Size limits:** 10 MB per file in the browser. In the Worker: 150,000 characters of text, and a
-  byte cap checked on `Content-Length` and again while the body is read.
+- **Rate limits:** 10 requests a minute per IP and 12 a minute in total. Gemini's free tier allows
+  this project 15 requests and 250,000 input tokens a minute; 12 of the largest requests come to
+  about 182,000 tokens, and a test checks that arithmetic against the Worker's configuration. Over
+  the limit the answer is `429` or `503` with `Retry-After`, and the app explains it in Polish.
+- **Size limits:** 10 MB per file and 150,000 characters of text per document in the browser. In
+  the Worker: 30,000 characters per request, and a byte cap checked on `Content-Length` and again
+  while the body is read.
 - **Input and output are validated.** The Worker validates the request with Zod. The answer is
   validated in the Worker, then again in the browser before display.
 - **PDF content is data, not instructions.** The document sits in a randomly named tag, the page
@@ -223,11 +234,14 @@ CLAUDE.md            the rules AI agents follow in this repository
 
 ## Known limitations
 
-- **Free tiers.** Gemini's free tier has per-minute and daily limits; the Worker keeps traffic below
-  the per-minute one. When Gemini does not answer, the Workers AI fallback does, but more slowly
-  (23–38 s on the test contract, above the 30 s target) and with fewer amounts and dates.
-- **Long documents** are not split yet: one request takes at most 150,000 characters, and a longer
-  document gets a clear message instead of a result.
+- **Free tiers.** Gemini's free tier allows this project 500 requests a day, and Gemini sometimes
+  answers 503 when it is overloaded; the Worker then tries again once and, if that fails too, the
+  Workers AI fallback answers. The fallback is slower (23–38 s on the test contract, above the
+  30 s target) and finds fewer amounts and dates, and the result says it answered.
+- **Long documents** are limited to 150,000 characters (six parts). The merged summary sees the
+  parts only through their own summaries, so a fact that a part's summary left out cannot reach
+  it; the tables do not have this limit. If one part fails even after the retry and the fallback,
+  the whole analysis fails with a message and a retry button.
 - **Scanned pages** are detected and reported, but not read yet.
 - **Many amounts.** The model lists every amount it finds, 61 on the test contract, although the
   prompt asks for at most 30. Each one is grounded in the text, but the table is long.
@@ -250,6 +264,7 @@ CLAUDE.md            the rules AI agents follow in this repository
 | [0002](docs/decisions/0002-pdf-text-extracted-in-the-browser.md) | The PDF is read in the browser with pdf.js; only its text is sent       |
 | [0003](docs/decisions/0003-gemini-with-a-measured-fallback.md)   | Gemini answers, Workers AI stands in; both chosen by measurement        |
 | [0004](docs/decisions/0004-trust-nothing-the-model-says.md)      | Nothing the model says is trusted: repair, validate, ground, retry once |
+| [0005](docs/decisions/0005-requests-sized-for-every-model.md)    | Every request fits every model; long documents go in parts              |
 
 Also decided, too small for a record of its own: the app is a single screen with no client-side
 routes, so GitHub Pages needs neither a `HashRouter` nor a `404.html` fallback; the Vite `base` is

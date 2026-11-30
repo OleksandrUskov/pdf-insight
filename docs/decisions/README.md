@@ -10,3 +10,4 @@ it explains. When a decision is replaced, its record stays and points to the one
 | [0002](0002-pdf-text-extracted-in-the-browser.md) | The PDF is read in the browser with pdf.js; only its text is sent       |
 | [0003](0003-gemini-with-a-measured-fallback.md)   | Gemini answers, Workers AI stands in; both chosen by measurement        |
 | [0004](0004-trust-nothing-the-model-says.md)      | Nothing the model says is trusted: repair, validate, ground, retry once |
+| [0005](0005-requests-sized-for-every-model.md)    | Every request fits every model; long documents go in parts              |
