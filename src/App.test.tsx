@@ -1,7 +1,22 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { briefExample } from '../shared/fixtures/brief-example'
 import { App } from './App'
+import { HISTORY_KEY } from './lib/history'
+
+function saveInHistory(...entries: { id: string; fileName: string }[]) {
+  const stored = entries.map(({ id, fileName }) => ({
+    id,
+    savedAt: '2026-11-30T15:40:00.000Z',
+    analysis: { ...briefExample, document: { ...briefExample.document, fileName } },
+  }))
+  localStorage.setItem(HISTORY_KEY, JSON.stringify({ version: 1, entries: stored }))
+}
+
+beforeEach(() => {
+  localStorage.clear()
+})
 
 describe('App', () => {
   it('shows the product name as the main heading', () => {
@@ -34,5 +49,29 @@ describe('App', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent('w środku nie jest dokumentem PDF')
+  })
+
+  it('opens a saved analysis from the history and moves focus to it', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: umowa.pdf' }))
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Umowa serwisowa' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Wynik z historii: umowa.pdf, zapisany')
+    expect(screen.getByRole('button', { name: 'Pobierz plik .json' })).toBeEnabled()
+  })
+
+  it('removes a saved analysis from the list and from the browser', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: umowa.pdf' }))
+
+    expect(screen.queryByRole('button', { name: 'Pokaż wynik: umowa.pdf' })).not.toBeInTheDocument()
+    expect(localStorage.getItem(HISTORY_KEY)).not.toContain('umowa.pdf')
+    expect(localStorage.getItem(HISTORY_KEY)).toContain('faktura.pdf')
   })
 })

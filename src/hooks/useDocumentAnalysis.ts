@@ -4,6 +4,7 @@ import type { Analysis } from '../../shared/analysis-schema'
 import { ApiError, requestAnalysis, type ClientFault } from '../api/analyze-document'
 import { buildResult } from '../lib/analysis/build-result'
 import { analysisProblemMessage, type AnalysisProblem } from '../lib/analysis-messages'
+import type { HistoryEntry } from '../lib/history'
 import { readProblemMessage, type ReadProblem } from '../lib/messages'
 import { checkFile } from '../lib/pdf/check-file'
 import type { ExtractedDocument } from '../lib/pdf/extract-text'
@@ -13,7 +14,16 @@ export type AnalysisState =
   | { step: 'idle' }
   | { step: 'reading'; fileName: string; pagesRead: number; pageCount: number | null }
   | { step: 'analyzing'; document: ExtractedDocument }
-  | { step: 'done'; document: ExtractedDocument; result: Analysis }
+  /**
+   * A result opened from the history has no `document`: the PDF is not read again. `savedAt` says
+   * when it was saved, and is null for a result just produced.
+   */
+  | {
+      step: 'done'
+      result: Analysis
+      document: ExtractedDocument | null
+      savedAt: string | null
+    }
   /** `document` is kept when reading worked and only the analysis failed, so it can be retried. */
   | { step: 'error'; message: string; document: ExtractedDocument | null; canRetry: boolean }
 
@@ -54,34 +64,47 @@ function toRequest(document: ExtractedDocument, simulate?: Simulation): AnalyzeR
 const isClientFault = (fault: Fault): fault is ClientFault =>
   fault === 'network-error' || fault === 'timeout'
 
+interface Options {
+  /** Called once for every new result, e.g. to save it in the history. */
+  onResult?: (result: Analysis) => void
+}
+
 /** The whole path from a picked file to its result, as one state the UI renders. */
-export function useDocumentAnalysis() {
+export function useDocumentAnalysis({ onResult }: Options = {}) {
   const [state, setState] = useState<AnalysisState>({ step: 'idle' })
   // Each file starts a new run; a run that a newer file replaced must not overwrite its state.
   const currentRun = useRef(0)
 
-  const analyze = useCallback(async (document: ExtractedDocument, run: number, fault?: Fault) => {
-    const isCurrent = () => run === currentRun.current
-    const characters = document.pages.reduce((sum, page) => sum + page.text.length, 0)
-    if (characters > MAX_DOCUMENT_CHARS) {
-      setState(analysisError('DOCUMENT_TOO_LONG', document))
-      return
-    }
+  const analyze = useCallback(
+    async (document: ExtractedDocument, run: number, fault?: Fault) => {
+      const isCurrent = () => run === currentRun.current
+      const characters = document.pages.reduce((sum, page) => sum + page.text.length, 0)
+      if (characters > MAX_DOCUMENT_CHARS) {
+        setState(analysisError('DOCUMENT_TOO_LONG', document))
+        return
+      }
 
-    setState({ step: 'analyzing', document })
-    try {
-      const serverFault = fault && !isClientFault(fault) ? fault : undefined
-      const clientFault = fault && isClientFault(fault) ? fault : undefined
-      const response = await requestAnalysis(toRequest(document, serverFault), clientFault)
-      if (!isCurrent()) return
-      setState({ step: 'done', document, result: buildResult(response, document) })
-    } catch (error) {
-      if (!isCurrent()) return
-      setState(
-        analysisError(error instanceof ApiError ? error.problem : 'RESULT_INVALID', document),
-      )
-    }
-  }, [])
+      setState({ step: 'analyzing', document })
+      let result: Analysis
+      try {
+        const serverFault = fault && !isClientFault(fault) ? fault : undefined
+        const clientFault = fault && isClientFault(fault) ? fault : undefined
+        const response = await requestAnalysis(toRequest(document, serverFault), clientFault)
+        if (!isCurrent()) return
+        result = buildResult(response, document)
+      } catch (error) {
+        if (!isCurrent()) return
+        setState(
+          analysisError(error instanceof ApiError ? error.problem : 'RESULT_INVALID', document),
+        )
+        return
+      }
+      setState({ step: 'done', result, document, savedAt: null })
+      // Outside the try: a failure to save the result must not turn it into an analysis error.
+      onResult?.(result)
+    },
+    [onResult],
+  )
 
   const analyzeFile = useCallback(
     async (file: File, fault?: Fault) => {
@@ -139,5 +162,11 @@ export function useDocumentAnalysis() {
     setState(readError('too-many-files'))
   }, [])
 
-  return { state, analyzeFile, retry, reportTooManyFiles }
+  /** Shows a saved result as it was, without reading the PDF or calling the AI again. */
+  const showSaved = useCallback((entry: HistoryEntry) => {
+    currentRun.current++
+    setState({ step: 'done', result: entry.analysis, document: null, savedAt: entry.savedAt })
+  }, [])
+
+  return { state, analyzeFile, retry, reportTooManyFiles, showSaved }
 }
