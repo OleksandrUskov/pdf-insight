@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { DiagnosticsPanel } from './components/DiagnosticsPanel'
 import { DocumentWarnings } from './components/DocumentWarnings'
 import { HistoryList } from './components/HistoryList'
 import { JsonPreview } from './components/JsonPreview'
@@ -42,9 +43,10 @@ function EmptyState() {
 
 export function App() {
   const history = useHistory()
-  const { state, analyzeFile, retry, reportTooManyFiles, showSaved } = useDocumentAnalysis({
-    onResult: history.add,
-  })
+  const { state, canAnalyzeAgain, analyzeFile, analyzeAgain, reportTooManyFiles, showSaved } =
+    useDocumentAnalysis({
+      onResult: history.add,
+    })
   const busy = state.step === 'reading' || state.step === 'analyzing'
 
   return (
@@ -78,7 +80,7 @@ export function App() {
                 type="button"
                 className="button"
                 onClick={() => {
-                  retry()
+                  analyzeAgain()
                 }}
               >
                 Spróbuj ponownie
@@ -113,6 +115,15 @@ export function App() {
           }}
           onRemove={history.remove}
           onClear={history.clear}
+        />
+
+        <DiagnosticsPanel
+          state={state}
+          canRun={canAnalyzeAgain}
+          busy={busy}
+          onRun={(fault) => {
+            analyzeAgain(fault)
+          }}
         />
       </main>
     </div>

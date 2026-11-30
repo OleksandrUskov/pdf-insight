@@ -86,6 +86,27 @@ How each answer is checked is described in
 the document, structured output, repair in code, Zod, a money check on every summary sentence, one
 retry with the problems listed, then grounding of every quote in the browser.
 
+## Diagnostics: simulating failures
+
+The panel **Diagnostyka** at the bottom of the page checks the error handling on the live demo.
+Once a PDF has been read, each button analyses the same text again with one fault switched on, and
+the panel shows which model answered, the number of attempts, the JSON repairs and the server time,
+or the error code.
+
+| Button                           | Fault                                                                | What the app does                                   |
+| -------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------- |
+| JSON do naprawy                  | `repairable-json`: the answer comes wrapped in Markdown, with a note | repairs it in code, without asking the model again  |
+| Błędna, potem poprawna odpowiedź | `invalid-then-valid`: the first answer loses its summary             | retries once with the list of problems: 2 attempts  |
+| Dwie błędne odpowiedzi           | `invalid-twice`: both answers lose their summary                     | `AI_INVALID_RESPONSE`, a Polish message and a retry |
+| Gemini niedostępne               | `primary-down`: Gemini is skipped                                    | the Workers AI fallback answers, more slowly        |
+| Przekroczony limit zapytań       | `rate-limited`: the Worker answers as if the limit were reached      | `429` with `Retry-After`, a Polish message, a retry |
+| Brak połączenia                  | `network-error`, in the browser                                      | a message about the connection and a retry          |
+| Przekroczony czas odpowiedzi     | `timeout`, in the browser                                            | a message about the waiting time and a retry        |
+
+The Worker's faults change what happens to a real answer of the real model; none of them invents a
+result. They travel as the optional `simulate` field of the request, which the Worker validates
+like the rest of it.
+
 ## Security
 
 - **The API key** exists only as a Worker secret. It is not in the code, not in a `VITE_` variable

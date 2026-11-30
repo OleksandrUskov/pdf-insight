@@ -424,3 +424,47 @@ th {
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
+
+/* Diagnostics: a closed panel at the end of the page */
+.diagnostics summary {
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.diagnostics[open] summary {
+  margin-bottom: 0.75rem;
+}
+
+.diagnostics__faults {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.diagnostics__faults li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+
+@media (min-width: 40rem) {
+  .diagnostics__faults li {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: center;
+  }
+}
+
+.diagnostics__expected {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+.diagnostics__run {
+  margin: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
