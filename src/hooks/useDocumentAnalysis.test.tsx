@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Analysis } from '../../shared/analysis-schema'
 import type { AnalyzeResponse } from '../../shared/api'
 import { briefExample } from '../../shared/fixtures/brief-example'
 import { analyzeText, ApiError, recognizeScans } from '../api/analyze-document'
@@ -175,5 +176,17 @@ describe('useDocumentAnalysis', () => {
       simulate: 'invalid-then-valid',
     })
     expect(extractText).toHaveBeenCalledOnce()
+  })
+
+  it('hands a new result to onResult with the text it was made from', async () => {
+    const onResult = vi.fn<(result: Analysis, document: ExtractedDocument) => void>()
+    const { result } = renderHook(() => useDocumentAnalysis({ onResult }))
+
+    await act(() => result.current.analyzeFile(pdf('umowa.pdf')))
+
+    expect(onResult).toHaveBeenCalledOnce()
+    const [saved, analysed] = onResult.mock.calls[0] ?? []
+    expect(saved?.document.fileName).toBe('umowa.pdf')
+    expect(analysed).toEqual(textDocument('umowa.pdf'))
   })
 })

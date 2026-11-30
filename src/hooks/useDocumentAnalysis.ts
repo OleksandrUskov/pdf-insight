@@ -86,8 +86,8 @@ const isClientFault = (fault: Fault): fault is ClientFault =>
   fault === 'network-error' || fault === 'timeout'
 
 interface Options {
-  /** Called once for every new result, e.g. to save it in the history. */
-  onResult?: (result: Analysis) => void
+  /** Called once for every new result, with the text it was made from, e.g. to save it. */
+  onResult?: (result: Analysis, document: ExtractedDocument) => void
 }
 
 /** The whole path from a picked file to its result, as one state the UI renders. */
@@ -146,7 +146,7 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
       }
       setState({ step: 'done', result, document, savedAt: null, run })
       // Outside the try: a failure to save the result must not turn it into an analysis error.
-      onResult?.(result)
+      onResult?.(result, document)
     },
     [onResult],
   )

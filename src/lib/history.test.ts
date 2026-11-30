@@ -8,6 +8,7 @@ import {
   HISTORY_LIMIT,
   readHistory,
   removeFromHistory,
+  textFingerprint,
   type HistoryStorage,
 } from './history'
 
@@ -59,28 +60,33 @@ describe('history', () => {
   it('gives back a saved analysis unchanged, with the time it was saved', () => {
     const storage = new FakeStorage()
 
-    addToHistory(storage, briefExample, minute(40), 'first')
+    addToHistory(storage, briefExample, 'text of the brief', minute(40), 'first')
 
     expect(readHistory(storage)).toEqual([
-      { id: 'first', savedAt: '2026-11-30T15:40:00.000Z', analysis: briefExample },
+      {
+        id: 'first',
+        savedAt: '2026-11-30T15:40:00.000Z',
+        fingerprint: 'text of the brief',
+        analysis: briefExample,
+      },
     ])
   })
 
   it('lists the newest analysis first', () => {
     const storage = new FakeStorage()
 
-    addToHistory(storage, analysisOf('a.pdf'), minute(1))
-    addToHistory(storage, analysisOf('b.pdf'), minute(2))
+    addToHistory(storage, analysisOf('a.pdf'), 'text a', minute(1))
+    addToHistory(storage, analysisOf('b.pdf'), 'text b', minute(2))
 
     expect(fileNames(storage)).toEqual(['b.pdf', 'a.pdf'])
   })
 
-  it('replaces an older analysis of the same file instead of keeping a copy', () => {
+  it('replaces an older analysis of the same text instead of keeping a copy', () => {
     const storage = new FakeStorage()
 
-    addToHistory(storage, analysisOf('umowa.pdf'), minute(1))
-    addToHistory(storage, analysisOf('faktura.pdf'), minute(2))
-    const entries = addToHistory(storage, analysisOf('umowa.pdf'), minute(3))
+    addToHistory(storage, analysisOf('umowa.pdf'), 'contract', minute(1))
+    addToHistory(storage, analysisOf('faktura.pdf'), 'invoice', minute(2))
+    const entries = addToHistory(storage, analysisOf('umowa.pdf'), 'contract', minute(3))
 
     expect(entries.map((entry) => entry.savedAt)).toEqual([
       '2026-11-30T15:03:00.000Z',
@@ -88,20 +94,51 @@ describe('history', () => {
     ])
   })
 
-  it('keeps a different file with the same name but another page count', () => {
+  it('keeps two documents that share a file name and a page count', () => {
     const storage = new FakeStorage()
 
-    addToHistory(storage, analysisOf('scan.pdf', 2), minute(1))
-    addToHistory(storage, analysisOf('scan.pdf', 5), minute(2))
+    addToHistory(storage, analysisOf('faktura.pdf', 1), 'invoice from one seller', minute(1))
+    addToHistory(storage, analysisOf('faktura.pdf', 1), 'invoice from another seller', minute(2))
 
     expect(readHistory(storage)).toHaveLength(2)
+  })
+
+  it('takes the same text under another file name for the same document', () => {
+    const storage = new FakeStorage()
+
+    addToHistory(storage, analysisOf('umowa.pdf'), 'contract', minute(1))
+    addToHistory(storage, analysisOf('umowa (1).pdf'), 'contract', minute(2))
+
+    expect(fileNames(storage)).toEqual(['umowa (1).pdf'])
+  })
+
+  it('never takes an entry saved without a fingerprint for the same document', () => {
+    const storage = new FakeStorage()
+    storage.setItem(
+      HISTORY_KEY,
+      JSON.stringify({
+        version: 1,
+        entries: [
+          { id: 'old', savedAt: '2026-11-30T15:01:00.000Z', analysis: analysisOf('umowa.pdf') },
+        ],
+      }),
+    )
+
+    addToHistory(storage, analysisOf('umowa.pdf'), 'contract', minute(2))
+
+    expect(fileNames(storage)).toEqual(['umowa.pdf', 'umowa.pdf'])
   })
 
   it(`keeps only the ${String(HISTORY_LIMIT)} newest analyses`, () => {
     const storage = new FakeStorage()
 
     for (let order = 1; order <= HISTORY_LIMIT + 2; order++) {
-      addToHistory(storage, analysisOf(`${String(order)}.pdf`), minute(order))
+      addToHistory(
+        storage,
+        analysisOf(`${String(order)}.pdf`),
+        `text ${String(order)}`,
+        minute(order),
+      )
     }
 
     const names = fileNames(storage)
@@ -113,8 +150,8 @@ describe('history', () => {
 
   it('removes one entry, and clears them all', () => {
     const storage = new FakeStorage()
-    addToHistory(storage, analysisOf('a.pdf'), minute(1), 'a')
-    addToHistory(storage, analysisOf('b.pdf'), minute(2), 'b')
+    addToHistory(storage, analysisOf('a.pdf'), 'text a', minute(1), 'a')
+    addToHistory(storage, analysisOf('b.pdf'), 'text b', minute(2), 'b')
 
     expect(removeFromHistory(storage, 'a').map((entry) => entry.id)).toEqual(['b'])
     expect(clearHistory(storage)).toEqual([])
@@ -149,14 +186,14 @@ describe('history', () => {
 
   it('drops the oldest entries when the browser quota is full', () => {
     const measure = new FakeStorage()
-    addToHistory(measure, analysisOf('a.pdf'), minute(1), 'a')
-    addToHistory(measure, analysisOf('b.pdf'), minute(2), 'b')
+    addToHistory(measure, analysisOf('a.pdf'), 'text a', minute(1), 'a')
+    addToHistory(measure, analysisOf('b.pdf'), 'text b', minute(2), 'b')
     const twoEntries = measure.items.get(HISTORY_KEY)?.length ?? 0
     const storage = new FakeStorage(twoEntries)
 
-    addToHistory(storage, analysisOf('a.pdf'), minute(1), 'a')
-    addToHistory(storage, analysisOf('b.pdf'), minute(2), 'b')
-    const entries = addToHistory(storage, analysisOf('c.pdf'), minute(3), 'c')
+    addToHistory(storage, analysisOf('a.pdf'), 'text a', minute(1), 'a')
+    addToHistory(storage, analysisOf('b.pdf'), 'text b', minute(2), 'b')
+    const entries = addToHistory(storage, analysisOf('c.pdf'), 'text c', minute(3), 'c')
 
     expect(entries.map((entry) => entry.id)).toEqual(['c', 'b'])
     expect(fileNames(storage)).toEqual(['c.pdf', 'b.pdf'])
@@ -166,8 +203,23 @@ describe('history', () => {
     const storage = new FakeStorage(Number.POSITIVE_INFINITY, true)
 
     expect(readHistory(storage)).toEqual([])
-    expect(addToHistory(storage, briefExample)).toEqual([])
+    expect(addToHistory(storage, briefExample, 'text of the brief')).toEqual([])
     expect(removeFromHistory(storage, 'a')).toEqual([])
     expect(clearHistory(storage)).toEqual([])
+  })
+})
+
+describe('textFingerprint', () => {
+  const fingerprintOf = (...texts: string[]) => textFingerprint(texts.map((text) => ({ text })))
+
+  it('gives the same text the same fingerprint', () => {
+    expect(fingerprintOf('Umowa nr 14/2026', 'Strona 2')).toBe(
+      fingerprintOf('Umowa nr 14/2026', 'Strona 2'),
+    )
+  })
+
+  it('tells apart texts that differ in one character, or only in where a page ends', () => {
+    expect(fingerprintOf('Umowa nr 14/2026')).not.toBe(fingerprintOf('Umowa nr 15/2026'))
+    expect(fingerprintOf('Umowa nr', ' 14')).not.toBe(fingerprintOf('Umowa n', 'r 14'))
   })
 })

@@ -7,6 +7,7 @@ import {
   HISTORY_KEY,
   readHistory,
   removeFromHistory,
+  textFingerprint,
   type HistoryEntry,
 } from '../lib/history'
 
@@ -30,8 +31,8 @@ export function useHistory() {
   }, [storage])
 
   const add = useCallback(
-    (analysis: Analysis) => {
-      if (storage) setEntries(addToHistory(storage, analysis))
+    (analysis: Analysis, analysed: { pages: readonly { text: string }[] }) => {
+      if (storage) setEntries(addToHistory(storage, analysis, textFingerprint(analysed.pages)))
     },
     [storage],
   )
