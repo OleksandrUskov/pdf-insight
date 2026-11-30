@@ -13,7 +13,8 @@ import { extractionSchema, mergedSummarySchema, ocrSchema } from './extraction-s
  *   Polish text runs at 2.48 characters a token (the test contract: 19,511 characters, 7,855
  *   tokens); 30,000 characters stay inside the window even at 2.2;
  * - Gemini's free tier allows 250,000 input tokens a minute, and at most 12 requests a minute
- *   pass the Worker: 12 requests of this size come to about 165,000 tokens.
+ *   pass the Worker: 12 requests of this size come to about 182,000 tokens at 2.2 characters a
+ *   token. `worker/src/request-budget.test.ts` checks this arithmetic against both limits.
  */
 export const MAX_REQUEST_CHARS = 30_000
 

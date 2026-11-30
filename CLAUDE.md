@@ -20,6 +20,7 @@ npm run format:check   # Prettier
 npm run typecheck      # tsc -b over every project
 npm test               # Vitest, single run
 npm run build          # typecheck + production build into dist/
+node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI quota, not in CI
 ```
 
 ## Where things live
@@ -30,9 +31,10 @@ npm run build          # typecheck + production build into dist/
 | `src/hooks/`      | `useDocumentAnalysis`: from picked file to result; `useHistory`: saved results |
 | `src/lib/`        | Framework-free logic: PDF text extraction, Polish messages and formatting      |
 | `src/api/`        | The only code that talks to the backend; its address comes from `VITE_API_URL` |
-| `shared/`         | The Zod schema of the analysis result: the contract between app and worker     |
+| `shared/`         | The contract between app and worker: Zod schemas, API shapes, money and dates  |
 | `worker/`         | Cloudflare Worker: holds the LLM key, CORS, rate limit, prompt, validation     |
 | `docs/decisions/` | Why things are the way they are, one short record per decision                 |
+| `e2e/`            | `live-check.ts`: the whole flow on the live demo in Chromium, run by hand      |
 
 ## Hard rules
 
@@ -98,5 +100,13 @@ npm run build          # typecheck + production build into dist/
   again. Long documents are split in the browser (decision 0005), never in the Worker: a free Worker
   gets 10 ms of CPU per request.
 - Gemini answers 503 when it is overloaded (seen twice on 30.11, with the quota far from its
-  limits). It gets one more try after 2 s; the Worker logs why a model failed as a code, never the
-  provider's message.
+  limits). Each Gemini model gets two retries with jitter, then the next model in the chain
+  (decision 0007); the Worker logs why a model failed as a code, never the provider's message.
+- Workers KV is eventually consistent. A write through the API (`wrangler kv key put`) reaches the
+  Worker's location only when its cached copy expires, up to 60 s later; the Worker sees its own
+  writes at once. `wrangler kv namespace create --binding` rewrites `worker/wrangler.jsonc` with
+  tabs: restore the file and add the binding by hand.
+- Write a non-ASCII space as its escape (`\u00a0`): the raw character is invisible in review, and
+  ESLint refuses it inside a template literal.
+- Node 24 runs `e2e/live-check.ts` as it is, by stripping its types, so it may use erasable syntax
+  only.

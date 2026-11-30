@@ -1,6 +1,7 @@
 # 0005 — Every request fits every model; long documents go in parts
 
-- **Status:** accepted, 2026-11-30
+- **Status:** accepted, 2026-11-30. Its single retry of Gemini is replaced by
+  [0007](0007-a-second-gemini-model-and-retries.md).
 - **Where:** `shared/api.ts` (the sizes), `src/lib/analysis/parts.ts`, `src/api/analyze-document.ts`,
   `worker/src/analyze.ts`, `worker/src/request-budget.test.ts`
 

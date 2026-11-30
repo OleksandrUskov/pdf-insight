@@ -1,6 +1,8 @@
 # 0003 — Gemini answers, Workers AI stands in, both chosen by measurement
 
-- **Status:** accepted, 2026-11-30
+- **Status:** accepted, 2026-11-30. Extended by
+  [0007](0007-a-second-gemini-model-and-retries.md): a second Gemini model is asked before the
+  fallback.
 - **Where:** `worker/src/providers.ts`, `worker/src/analyze.ts`, `worker/wrangler.jsonc`
 
 ## Context
