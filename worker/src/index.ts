@@ -88,6 +88,9 @@ interface LogLine {
   ms: number
   code?: ApiErrorCode
   provider?: string
+  /** Why the fallback answered, or why every provider failed: codes only, see failureCode. */
+  fallback?: string
+  failures?: string
   attempts?: number
   pages?: number
   chars?: number
@@ -108,8 +111,13 @@ async function handle(
   const allowed = parseAllowedOrigins(env.ALLOWED_ORIGINS)
   const cors = corsHeaders(origin, allowed)
   const { pathname: path } = new URL(request.url)
-  const fail = (code: ApiErrorCode, status: number, headers: Record<string, string> = {}) => {
-    log({ requestId, path, status, code, ms: Date.now() - started })
+  const fail = (
+    code: ApiErrorCode,
+    status: number,
+    headers: Record<string, string> = {},
+    details: Partial<LogLine> = {},
+  ) => {
+    log({ requestId, path, status, code, ms: Date.now() - started, ...details })
     return errorResponse(code, status, requestId, { ...cors, ...headers })
   }
 
@@ -160,6 +168,7 @@ async function handle(
       status: 200,
       ms: Date.now() - started,
       provider: answer.body.meta.provider,
+      fallback: answer.body.meta.fallbackReason,
       attempts: answer.body.meta.attempts,
       pages: answer.pages,
       chars: answer.chars,
@@ -168,7 +177,10 @@ async function handle(
   } catch (error) {
     if (error instanceof AiInvalidError) return fail('AI_INVALID_RESPONSE', 502)
     if (error instanceof AiUnavailableError) {
-      return error.timedOut ? fail('AI_TIMEOUT', 504) : fail('AI_UNAVAILABLE', 503)
+      const details = { failures: error.failures.join(',') }
+      return error.timedOut
+        ? fail('AI_TIMEOUT', 504, {}, details)
+        : fail('AI_UNAVAILABLE', 503, {}, details)
     }
     throw error
   }

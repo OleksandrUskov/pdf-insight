@@ -29,11 +29,20 @@ const evidence = {
   page: z.number().int().positive().nullable().optional(),
 }
 
+/**
+ * Why the fallback model answered instead of Gemini: Gemini's quota was used up (HTTP 429), it
+ * did not answer in time, or it failed in another way.
+ */
+export const FALLBACK_REASONS = ['quota', 'timeout', 'error'] as const
+export type FallbackReason = (typeof FALLBACK_REASONS)[number]
+
 /** Added: how the result was produced, so it can be traced and explained. */
 export const resultMetaSchema = z.object({
   generatedAt: z.iso.datetime(),
   provider: z.string(),
   model: z.string(),
+  /** Set when the fallback model answered because Gemini did not. */
+  fallbackReason: z.enum(FALLBACK_REASONS).optional(),
   attempts: z.number().int().min(1),
   repairs: z.array(z.string()),
   durationMs: z.number(),

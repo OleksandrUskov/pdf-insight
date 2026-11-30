@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FALLBACK_REASONS } from './analysis-schema'
 import { extractionSchema, mergedSummarySchema } from './extraction-schema'
 
 /** The HTTP contract between the app and the Worker: `POST /api/analyze`. */
@@ -72,6 +73,7 @@ export type RequestPage = AnalyzeRequest['pages'][number]
 export const analysisMetaSchema = z.object({
   provider: z.enum(['gemini', 'workers-ai']),
   model: z.string(),
+  fallbackReason: z.enum(FALLBACK_REASONS).optional(),
   attempts: z.number().int().min(1),
   /** What was fixed in the model's answer before it was accepted, e.g. a Markdown code fence. */
   repairs: z.array(z.string()),

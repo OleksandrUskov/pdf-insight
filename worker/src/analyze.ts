@@ -13,6 +13,7 @@ import {
   type Extraction,
   type MergedSummary,
 } from '../../shared/extraction-schema'
+import type { FallbackReason } from '../../shared/analysis-schema'
 import { withoutInjectionLines } from '../../shared/injection'
 import { moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
@@ -25,8 +26,14 @@ import { ProviderError, type ModelProvider } from './providers'
  * may take up to 50 seconds before it gives up.
  */
 const DEADLINE_MS = 50_000
-/** Gemini gets this long before the fallback model takes over. */
+/** Gemini gets this long, its second try included, before the fallback model takes over. */
 const PRIMARY_TIMEOUT_MS = 20_000
+/**
+ * Google's advice for these statuses is to wait and try again: an overloaded model (503, the one
+ * seen on the live demo) or a per-minute quota (429) usually clears within seconds.
+ */
+const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 500, 503, 504])
+const PRIMARY_RETRY_DELAY_MS = 2_000
 /** A retry that cannot finish in this time is not started. */
 const MIN_ATTEMPT_MS = 5_000
 const MAX_ISSUES = 15
@@ -45,17 +52,22 @@ export class AiInvalidError extends Error {
 /** No model answered: both providers failed. `timedOut` tells a timeout from an outage. */
 export class AiUnavailableError extends Error {
   readonly timedOut: boolean
+  /** Why each provider failed, as codes only (see failureCode), for the log line. */
+  readonly failures: string[]
 
-  constructor(timedOut: boolean, cause: unknown) {
+  constructor(timedOut: boolean, cause: unknown, failures: string[]) {
     super('No model answered', { cause })
     this.name = 'AiUnavailableError'
     this.timedOut = timedOut
+    this.failures = failures
   }
 }
 
 export interface Providers {
   primary: ModelProvider
   fallback: ModelProvider
+  /** The pause before Gemini's second try; tests set it to 0. */
+  retryDelayMs?: number
 }
 
 type Checked<T> = { ok: true; value: T } | { ok: false; issues: string[] }
@@ -140,6 +152,27 @@ function isTimeout(error: unknown): boolean {
 }
 
 /**
+ * Why a provider gave no answer, as a short code that is safe to log: `timeout`, `http-429` (an
+ * HTTP status from Gemini), `ai-4006` (a Workers AI error number) or `error`. Never the provider's
+ * message, which could echo the document.
+ */
+export function failureCode(error: unknown): string {
+  if (isTimeout(error)) return 'timeout'
+  if (error instanceof ProviderError && error.status !== null) return `http-${String(error.status)}`
+  const cause = error instanceof ProviderError ? error.cause : error
+  // Workers AI errors start with their number: "4006: you have used up…", "AiError: 5007: …".
+  const number =
+    cause instanceof Error ? /^(?:[A-Za-z]*Error:\s*)?(\d{4}):/.exec(cause.message)?.[1] : undefined
+  return number ? `ai-${number}` : 'error'
+}
+
+/** What the app is told about a switch to the fallback model. */
+function fallbackReason(code: string): FallbackReason {
+  if (code === 'timeout') return 'timeout'
+  return code === 'http-429' ? 'quota' : 'error'
+}
+
+/**
  * Asks the current provider; if it does not answer at all (an HTTP error, a quota, a blocked
  * region, a timeout), the fallback gets the same request. Bad content is not a reason to switch:
  * that is what the retry is for.
@@ -149,19 +182,51 @@ async function generate(
   providers: Providers,
   prompt: Prompt,
   timeLeft: () => number,
-): Promise<{ text: string; provider: ModelProvider }> {
+): Promise<{ text: string; provider: ModelProvider; fallbackReason?: FallbackReason }> {
   try {
-    const timeout =
-      current === providers.primary ? Math.min(timeLeft(), PRIMARY_TIMEOUT_MS) : timeLeft()
-    return { text: await current.generate(prompt, AbortSignal.timeout(timeout)), provider: current }
+    const text =
+      current === providers.primary
+        ? await askPrimary(providers, prompt, timeLeft)
+        : await current.generate(prompt, AbortSignal.timeout(timeLeft()))
+    return { text, provider: current }
   } catch (error) {
-    if (current === providers.fallback) throw new AiUnavailableError(isTimeout(error), error)
+    const primaryFailure = failureCode(error)
+    if (current === providers.fallback) {
+      throw new AiUnavailableError(isTimeout(error), error, [primaryFailure])
+    }
     try {
       const text = await providers.fallback.generate(prompt, AbortSignal.timeout(timeLeft()))
-      return { text, provider: providers.fallback }
+      return { text, provider: providers.fallback, fallbackReason: fallbackReason(primaryFailure) }
     } catch (fallbackError) {
-      throw new AiUnavailableError(isTimeout(fallbackError), fallbackError)
+      throw new AiUnavailableError(isTimeout(fallbackError), fallbackError, [
+        primaryFailure,
+        failureCode(fallbackError),
+      ])
     }
+  }
+}
+
+const isRetryable = (error: unknown) =>
+  error instanceof ProviderError && error.status !== null && RETRYABLE_STATUSES.has(error.status)
+
+/**
+ * Gemini, with one more try after a short pause when Google answers with a status it advises to
+ * retry. Both tries share Gemini's time, so the fallback model still gets the rest of it.
+ */
+async function askPrimary(
+  providers: Providers,
+  prompt: Prompt,
+  timeLeft: () => number,
+): Promise<string> {
+  const stopAt = Math.max(timeLeft() - PRIMARY_TIMEOUT_MS, 0)
+  const primaryLeft = () => timeLeft() - stopAt
+  try {
+    return await providers.primary.generate(prompt, AbortSignal.timeout(primaryLeft()))
+  } catch (error) {
+    const delay = providers.retryDelayMs ?? PRIMARY_RETRY_DELAY_MS
+    if (!isRetryable(error) || primaryLeft() < delay + MIN_ATTEMPT_MS) throw error
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    return await providers.primary.generate(prompt, AbortSignal.timeout(primaryLeft()))
   }
 }
 
@@ -191,9 +256,11 @@ async function askModel<T>(
 ): Promise<{ value: T; meta: AnalysisMeta }> {
   const started = now()
   const timeLeft = () => DEADLINE_MS - (now() - started)
+  let reason: FallbackReason | undefined
   const metaFor = (provider: ModelProvider, attempts: number, repairs: string[]) => ({
     provider: provider.name,
     model: provider.model,
+    ...(reason ? { fallbackReason: reason } : {}),
     attempts,
     repairs,
     durationMs: now() - started,
@@ -217,6 +284,7 @@ async function askModel<T>(
           }
     const answer = await generate(provider, providers, prompt, timeLeft)
     provider = answer.provider
+    reason = answer.fallbackReason ?? reason
 
     const text = applySimulation(answer.text, task.simulate, attempt)
     const parsed = parseModelJson(text)
