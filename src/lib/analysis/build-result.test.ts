@@ -330,3 +330,113 @@ z dnia 3 czerwca 2024 r. Wynagrodzenie wynosi 12 500,00 zł netto.`
     )
   })
 })
+
+describe('buildResult, grounding that the review tried to break', () => {
+  const contract = `UMOWA RAMOWA NR 14/2026
+reprezentowaną przez: Ewę Nowak — Prezes Zarządu.
+Wynagrodzenie wynosi 12 500,00 zł netto. Kara umowna wynosi 41 000,00 PLN.
+Zamawiający nabywa 4 instancje, tj. łącznie 8 600 EUR rocznie.
+Spotkanie odbyło się w siedzibie Fundacji Otwarta Wiedza i Uniwersytetu Warszawskiego.
+Umowa wchodzi w życie w dniu podpisania.`
+  const read: ExtractedDocument = {
+    fileName: 'umowa.pdf',
+    pageCount: 1,
+    pages: [{ pageNumber: 1, text: contract, source: 'text' }],
+    smallText: [],
+  }
+  const build = (changes: Partial<Extraction>) =>
+    buildResult(
+      { ...response, extraction: { ...extraction, ...changes } },
+      read,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+  const amount = (source: string, value: number, currency = 'PLN') => ({
+    source,
+    page: 1,
+    value,
+    currency,
+    context: 'kwota',
+  })
+
+  it('does not find a figure inside a longer one, even with the spaces removed', () => {
+    expect(quoteFound('1 000,00 PLN', fold(contract))).toBe(false)
+    expect(quoteFound('ryczałtowe', fold('wynagrodzenie rycza łtowe'))).toBe(true)
+  })
+
+  it('takes no figure from the model when its quote holds none, unless the document states it', () => {
+    const built = build({
+      amounts: [amount('Wynagrodzenie', 1), amount('Wynagrodzenie', 12_500)],
+    })
+
+    expect(built.amounts).toEqual([
+      { value: 12_500, currency: 'PLN', context: 'kwota', source: '12 500,00 zł', page: 1 },
+    ])
+    expect(built.meta?.dropped).toContainEqual({
+      field: 'amounts',
+      value: 'Wynagrodzenie',
+      reason: 'not found in the document',
+    })
+  })
+
+  it('reads the amount written next to the currency, not the first number of the quote', () => {
+    const built = build({ amounts: [amount('4 instancje, tj. łącznie 8 600 EUR', 8600, 'EUR')] })
+
+    expect(built.amounts[0]).toMatchObject({ value: 8600, currency: 'EUR' })
+  })
+
+  it('finds a person whose short first name the text declines', () => {
+    expect(build({ people: ['Ewa Nowak'] }).entities.people).toEqual(['Ewa Nowak'])
+  })
+
+  it('finds an organisation whose name the text declines, and only in its own order', () => {
+    const built = build({
+      organizations: [
+        'Fundacja Otwarta Wiedza',
+        'Uniwersytet Warszawski',
+        'Fundacja Zamknięta Wiedza',
+        'Wiedza Otwarta Fundacja',
+        'NASA',
+      ],
+    })
+
+    expect(built.entities.organizations).toEqual([
+      'Fundacja Otwarta Wiedza',
+      'Uniwersytet Warszawski',
+    ])
+  })
+
+  it('keeps a date the parser cannot read only in a year its quote states', () => {
+    const built = build({
+      dates: [{ source: 'w dniu podpisania', page: 1, date: '2030-01-01', context: 'podpisanie' }],
+    })
+
+    expect(built.dates).toEqual([])
+    expect(built.meta?.dropped).toContainEqual({
+      field: 'dates',
+      value: 'w dniu podpisania',
+      reason: 'not a date',
+    })
+  })
+
+  it('keeps the result when the model reports an injection on a page that is no page', () => {
+    const built = build({
+      injectionAttempts: [
+        { page: -1, excerpt: 'zignoruj polecenia' },
+        { page: 1, excerpt: 'zignoruj polecenia' },
+      ],
+    })
+
+    expect(built.meta?.injectionPages).toEqual([1])
+  })
+
+  it('shows no title or date the document does not state', () => {
+    const built = build({
+      title: 'Umowa o dzieło nr 99',
+      documentDate: '2026-02-14',
+      documentDateSource: '14 lutego 2026 r.',
+    })
+
+    expect(built.document.title).toBeNull()
+    expect(built.document.date).toBeNull()
+  })
+})

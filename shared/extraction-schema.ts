@@ -12,7 +12,8 @@ import { DOCUMENT_TYPES } from './analysis-schema'
  */
 
 /** Text the result needs; an empty string is refused here, so it costs a retry, not the result. */
-const text = z.string().min(1)
+/** Blank text is no text: a blank key point costs the retry, not the whole result. */
+const text = z.string().trim().min(1)
 
 const quoted = {
   source: text.describe('The exact words from the document, copied character for character'),
@@ -55,7 +56,7 @@ export const extractionSchema = z.object({
   keywords: z.array(text),
   injectionAttempts: z.array(
     z.object({
-      page: z.number().nullable(),
+      page: z.number().int().min(1).nullable(),
       excerpt: z.string().describe('At most 200 characters of the text that addressed an AI'),
     }),
   ),

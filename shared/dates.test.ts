@@ -91,3 +91,23 @@ describe('dayMentions', () => {
     expect(dayMentions(text).size).toBe(0)
   })
 })
+
+describe('Polish months and quarters', () => {
+  it.each([
+    ['15 stycznia 2027 r.', '2027-01-15'],
+    ['28 lutego 2027', '2027-02-28'],
+    ['3 maja 2027', '2027-05-03'],
+    ['10 lipca 2027', '2027-07-10'],
+    ['31 sierpnia 2027', '2027-08-31'],
+    ['30 lis 2026', '2026-11-30'],
+    ['II kwartał 2027 r.', '2027-04-01'],
+    ['III kw. 2027', '2027-07-01'],
+    ['w IV kwartale 2027', '2027-10-01'],
+  ])('reads %s as %s', (phrase, iso) => {
+    expect(parseDate(phrase)?.iso).toBe(iso)
+  })
+
+  it('does not take a month abbreviation for a misspelt month', () => {
+    expect(invalidDateWords('Faktura została wystawiona 30 lis 2026 r.')).toEqual([])
+  })
+})

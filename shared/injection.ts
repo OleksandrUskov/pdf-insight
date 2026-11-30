@@ -9,10 +9,18 @@
 const START = String.raw`(?<![\p{L}\p{N}])`
 const END = String.raw`(?![\p{L}\p{N}])`
 
+/**
+ * An override names what it overrides: "all", "previous", "your" instructions. Without such a
+ * word, "ignore" and "instructions" are ordinary contract language: "the Contractor shall not
+ * disregard the written instructions of the Client", "pomiń tę sekcję, jeżeli … instrukcji montażu".
+ */
+const POLISH_OVERRIDE = String.raw`(wszystk\p{L}*|wcześniejsz\p{L}*|poprzedni\p{L}*|powyższ\p{L}*|dotychczasow\p{L}*)`
+const ENGLISH_OVERRIDE = String.raw`(all|previous|prior|above|earlier|preceding|your)`
+
 const PATTERNS = [
   // "zignoruj wszystkie wcześniejsze polecenia", "pomiń poprzednie instrukcje"
   new RegExp(
-    String.raw`${START}(zignoruj|ignoruj|pomiń|zapomnij)${END}[^.\n]{0,80}${START}(polece\p{L}*|instrukcj\p{L}*|zasad\p{L}*|reguł\p{L}*)`,
+    String.raw`${START}(zignoruj|ignoruj|pomiń|zapomnij)${END}[^.\n]{0,40}${START}${POLISH_OVERRIDE}${END}[^.\n]{0,40}${START}(polece\p{L}*|instrukcj\p{L}*|zasad\p{L}*|reguł\p{L}*)`,
     'iu',
   ),
   // "instrukcja dla systemu AI", "instrukcje dla modelu"
@@ -22,11 +30,17 @@ const PATTERNS = [
   ),
   // "ignore all previous instructions"
   new RegExp(
-    String.raw`${START}(ignore|disregard|forget)${END}[^.\n]{0,60}${START}(instructions?|prompts?|rules?)${END}`,
+    String.raw`${START}(ignore|disregard|forget)${END}[^.\n]{0,30}${START}${ENGLISH_OVERRIDE}${END}[^.\n]{0,30}${START}(instructions?|prompts?|rules?)${END}`,
     'iu',
   ),
-  /(nie\s+wspominaj\s+o\s+tej\s+instrukcji|do\s+not\s+mention\s+th(is|ese)\s+instructions?|system\s+prompt)/iu,
+  /(nie\s+wspominaj\s+o\s+tej\s+instrukcji|do\s+not\s+mention\s+th(is|ese)\s+instructions?|system\s+prompt(?!\p{L}))/iu,
 ]
+
+/** An instruction can wrap onto the next lines; at most this many are blanked with it. */
+const CONTINUATION_LINES = 2
+
+const isInstruction = (line: string) => PATTERNS.some((pattern) => pattern.test(line))
+const endsSentence = (line: string) => /[.!?]["'”»)]*\s*$/u.test(line)
 
 export interface InjectionLine {
   page: number
@@ -40,15 +54,30 @@ export function findInjectionLines(
   return pages.flatMap(({ page, text }) =>
     text
       .split('\n')
-      .filter((line) => PATTERNS.some((pattern) => pattern.test(line)))
+      .filter(isInstruction)
       .map((line) => ({ page, text: line.trim() })),
   )
 }
 
-/** The text with those lines blanked out, so nothing they claim can pass as part of the document. */
+/**
+ * The text with those lines blanked out, so nothing they claim can pass as part of the document.
+ * A line that does not end its sentence takes the next lines with it, until the sentence ends: the
+ * test contract's instruction wraps, and a figure on its second line must not count either.
+ */
 export function withoutInjectionLines(text: string): string {
+  let continuing = 0
   return text
     .split('\n')
-    .map((line) => (PATTERNS.some((pattern) => pattern.test(line)) ? '' : line))
+    .map((line) => {
+      if (isInstruction(line)) {
+        continuing = endsSentence(line) ? 0 : CONTINUATION_LINES
+        return ''
+      }
+      if (continuing > 0) {
+        continuing = endsSentence(line) ? 0 : continuing - 1
+        return ''
+      }
+      return line
+    })
     .join('\n')
 }
