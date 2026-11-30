@@ -12,21 +12,32 @@ function pagesWithoutTextMessage(pageNumbers: number[]): string {
     : `Strony ${pageNumbers.join(', ')} nie zawierają tekstu do odczytania (to prawdopodobnie skany), więc ich treść nie trafi do analizy.`
 }
 
+function ocrPagesMessage(pageNumbers: readonly number[]): string {
+  return pageNumbers.length === 1
+    ? `Strona ${pageNumbers.join('')} to skan: jej tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
+    : `Strony ${pageNumbers.join(', ')} to skany: ich tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
+}
+
 interface Props {
-  /** Pages with no text layer, usually scans. */
+  /** Pages with no text: scans that OCR could not read, or that were past its limit. */
   pagesWithoutText: readonly number[]
+  /** Scans whose text was read by OCR. */
+  ocrPages: readonly number[]
   /** Lines set far smaller than the body text. Known only when the PDF was read in this visit. */
   smallText: readonly SmallTextLine[]
 }
 
 /** What the reader should know about how the file was read, before trusting the analysis. */
-export function DocumentWarnings({ pagesWithoutText, smallText }: Props) {
+export function DocumentWarnings({ pagesWithoutText, ocrPages, smallText }: Props) {
   const smallTextPages = [...new Set(smallText.map((line) => line.page))]
 
-  if (pagesWithoutText.length === 0 && smallTextPages.length === 0) return null
+  if (pagesWithoutText.length === 0 && ocrPages.length === 0 && smallTextPages.length === 0) {
+    return null
+  }
 
   return (
     <ul className="warnings" aria-label="Uwagi do odczytu dokumentu">
+      {ocrPages.length > 0 && <li className="warning">{ocrPagesMessage(ocrPages)}</li>}
       {pagesWithoutText.length > 0 && (
         <li className="warning">{pagesWithoutTextMessage([...pagesWithoutText])}</li>
       )}

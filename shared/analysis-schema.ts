@@ -48,6 +48,8 @@ export const resultMetaSchema = z.object({
   durationMs: z.number(),
   promptVersion: z.string(),
   pagesWithoutText: z.array(z.number().int().positive()),
+  /** Scanned pages whose text was read by OCR (F-10); absent in results saved before it. */
+  ocrPages: z.array(z.number().int().positive()).optional(),
   injectionPages: z.array(z.number().int().positive()),
   /** Items the model gave that could not be found in the document, so they were left out. */
   dropped: z.array(z.object({ field: z.string(), value: z.string(), reason: z.string() })),

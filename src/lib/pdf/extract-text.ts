@@ -1,7 +1,9 @@
 import { getDocument, GlobalWorkerOptions, PasswordException } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { TextItem, TextMarkedContent } from 'pdfjs-dist/types/src/display/api'
+import { MAX_OCR_PAGES, type PageSource } from '../../../shared/api'
 import { ExtractionError } from './extraction-error'
+import { renderPageImage, type PageImage } from './page-image'
 import {
   findSmallText,
   hasTextLayer,
@@ -18,7 +20,10 @@ GlobalWorkerOptions.workerSrc = workerUrl
 export interface ExtractedPage {
   pageNumber: number
   text: string
-  hasTextLayer: boolean
+  /** Where the text comes from: the PDF's text layer, OCR of the page's image, or nowhere. */
+  source: PageSource
+  /** For a page without a text layer: its image, waiting for OCR (F-10). */
+  image?: PageImage
 }
 
 export interface ExtractedDocument {
@@ -33,7 +38,10 @@ function isTextItem(item: TextItem | TextMarkedContent): item is TextItem {
   return 'str' in item
 }
 
-/** Reads the text layer of every page. The file never leaves the browser in this step. */
+/**
+ * Reads the text layer of every page, and renders the pages that have none (scans) as images for
+ * OCR, at most MAX_OCR_PAGES of them. The file never leaves the browser in this step.
+ */
 export async function extractText(
   file: File,
   onProgress?: (pagesRead: number, pageCount: number) => void,
@@ -60,13 +68,24 @@ export async function extractText(
     }
 
     const cleanPages = removeRunningLines(linesPerPage)
+    const pages = cleanPages.map((lines, index): ExtractedPage => {
+      const text = pageText(lines)
+      return { pageNumber: index + 1, text, source: hasTextLayer(text) ? 'text' : 'none' }
+    })
+
+    // Scans are drawn now, while the document is open; OCR reads the images in the next step.
+    for (const page of pages.filter((p) => p.source === 'none').slice(0, MAX_OCR_PAGES)) {
+      try {
+        page.image = await renderPageImage(await pdf.getPage(page.pageNumber))
+      } catch {
+        // A page that cannot be drawn stays without text, and the user is told so.
+      }
+    }
+
     return {
       fileName: file.name,
       pageCount: pdf.numPages,
-      pages: cleanPages.map((lines, index) => {
-        const text = pageText(lines)
-        return { pageNumber: index + 1, text, hasTextLayer: hasTextLayer(text) }
-      }),
+      pages,
       smallText: findSmallText(cleanPages),
     }
   } finally {
