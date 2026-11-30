@@ -216,7 +216,7 @@ Cloudflare account and `npx wrangler login`.
 ## Checks
 
 ```bash
-npm run lint           # ESLint, type-aware, with jsx-a11y rules and no one-letter names
+npm run lint           # ESLint, type-aware, with jsx-a11y rules and a rule against one-letter names
 npm run format:check   # Prettier
 npm run typecheck      # TypeScript strict, every project
 npm test               # Vitest
@@ -227,7 +227,8 @@ node e2e/live-check.ts <pdf> [url] [out-dir]   # end to end, on the live demo by
 ```
 
 - **Unit tests** run in two Vitest projects. `shared` (Node) covers the schema validation the brief
-  asks for, the money and date parsers, and the Worker's pipeline with stubbed models. `app`
+  asks for, the money and date parsers, the Worker's pipeline with stubbed models, and the names
+  rule, both ways. `app`
   (happy-dom) covers the components, the file checks, the text layout, the grounding and the
   history, including a full or blocked browser storage.
 - **CI** runs on every pull request: lint, format, typecheck, tests and build; commit messages

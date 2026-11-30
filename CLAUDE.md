@@ -57,8 +57,10 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
 8. **Names say what they hold.** No one-letter names; the only ones allowed are the two sides of a
    sort comparator, `(a, b) => …`, a type parameter such as `<T>`, and `_` for a parameter that is
    not used. No abbreviation a reader has to decode; a short real word (`run`, `key`, `day`) or a
-   standard one (`url`, `pdf`, `ip`) is fine. ESLint refuses one-letter names
-   (`lint/one-letter-names.js`); the rest is for review.
+   standard one (`url`, `pdf`, `ip`) is fine. ESLint refuses a one-letter name wherever the code
+   declares one, destructured or not, in TypeScript and JavaScript; `lint/one-letter-names.js`
+   lists the places. An import keeps its library's name (Zod's `z`) and an object key follows its
+   API or schema, so the rule leaves both alone; abbreviations are for review.
 
 ## How work is done here
 
