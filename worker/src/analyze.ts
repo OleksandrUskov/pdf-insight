@@ -41,10 +41,16 @@ const DEADLINE_MS = 50_000
 const PRIMARY_TIMEOUT_MS = 20_000
 /**
  * Google's advice for these statuses is to wait and try again: an overloaded model (503, the one
- * seen on the live demo) or a per-minute quota (429) usually clears within seconds.
+ * seen on the live demo) or a per-minute quota (429) often clears within seconds.
  */
 const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 500, 503, 504])
-const PRIMARY_RETRY_DELAY_MS = 2_000
+/**
+ * Retries per Gemini model, with exponential backoff and full jitter: a random pause of up to 1 s,
+ * then up to 2 s, so that many clients do not retry in step. A pause Google asks for that does not
+ * fit the model's time is not waited out: the next model in the chain is asked at once.
+ */
+const MAX_RETRIES = 2
+const RETRY_BASE_DELAY_MS = 1_000
 /** A retry that cannot finish in this time is not started. */
 const MIN_ATTEMPT_MS = 5_000
 const MAX_ISSUES = 15
@@ -74,11 +80,17 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/**
+ * The models to ask, in order: the main Gemini model, other Gemini models with their own quotas and
+ * capacity, and Workers AI. Only the main one is required.
+ */
 export interface Providers {
   primary: ModelProvider
+  /** Other Gemini models, asked in this order when the main one gives no answer. */
+  backups?: ModelProvider[]
   /** Absent where no other model can do the task: only Gemini reads images. */
   fallback?: ModelProvider
-  /** The pause before Gemini's second try; tests set it to 0. */
+  /** The base of the pause between retries; tests set it to 0. */
   retryDelayMs?: number
 }
 
@@ -202,10 +214,22 @@ function fallbackReason(code: string): FallbackReason {
   return code === 'http-429' ? 'quota' : 'error'
 }
 
+/** The models after `current` in the order they are asked, `current` first. */
+function chainFrom(current: ModelProvider, providers: Providers): ModelProvider[] {
+  const chain = [providers.primary, ...(providers.backups ?? []), providers.fallback].filter(
+    (provider): provider is ModelProvider => provider !== undefined,
+  )
+  return chain.slice(Math.max(chain.indexOf(current), 0))
+}
+
+/** Each backup Gemini model gets this long, its retries included. */
+const BACKUP_TIMEOUT_MS = 15_000
+
 /**
- * Asks the current provider; if it does not answer at all (an HTTP error, a quota, a blocked
- * region, a timeout), the fallback gets the same request. Bad content is not a reason to switch:
- * that is what the retry is for.
+ * Asks the current model; if it gives no answer at all (an HTTP error, a quota, a blocked region,
+ * a timeout), the next model in the chain gets the same request. Bad content is not a reason to
+ * switch: that is what the retry with the list of problems is for. Gemini models are retried with
+ * backoff before the chain moves on; Workers AI, the last resort, is asked once.
  */
 async function generate(
   current: ModelProvider,
@@ -213,52 +237,76 @@ async function generate(
   prompt: Prompt,
   timeLeft: () => number,
 ): Promise<{ text: string; provider: ModelProvider; fallbackReason?: FallbackReason }> {
-  try {
-    const text =
-      current === providers.primary
-        ? await askPrimary(providers, prompt, timeLeft)
-        : await current.generate(prompt, AbortSignal.timeout(timeLeft()))
-    return { text, provider: current }
-  } catch (error) {
-    const primaryFailure = failureCode(error)
-    const { fallback } = providers
-    if (!fallback || current === fallback) {
-      throw new AiUnavailableError(isTimeout(error), error, [primaryFailure])
-    }
+  const failures: string[] = []
+  let lastError: unknown
+  for (const provider of chainFrom(current, providers)) {
     try {
-      const text = await fallback.generate(prompt, AbortSignal.timeout(timeLeft()))
-      return { text, provider: fallback, fallbackReason: fallbackReason(primaryFailure) }
-    } catch (fallbackError) {
-      throw new AiUnavailableError(isTimeout(fallbackError), fallbackError, [
-        primaryFailure,
-        failureCode(fallbackError),
-      ])
+      const text =
+        provider === providers.fallback
+          ? await provider.generate(prompt, AbortSignal.timeout(timeLeft()))
+          : await askWithRetries(
+              provider,
+              prompt,
+              budget(
+                timeLeft,
+                provider === providers.primary ? PRIMARY_TIMEOUT_MS : BACKUP_TIMEOUT_MS,
+              ),
+              providers.retryDelayMs ?? RETRY_BASE_DELAY_MS,
+            )
+      const [firstFailure] = failures
+      return firstFailure
+        ? { text, provider, fallbackReason: fallbackReason(firstFailure) }
+        : { text, provider }
+    } catch (error) {
+      failures.push(failureCode(error))
+      lastError = error
     }
   }
+  throw new AiUnavailableError(isTimeout(lastError), lastError, failures)
+}
+
+/** Time left for one model: at most `limit` from now, and never past the request's deadline. */
+function budget(timeLeft: () => number, limit: number): () => number {
+  const stopAt = Math.max(timeLeft() - limit, 0)
+  return () => timeLeft() - stopAt
 }
 
 const isRetryable = (error: unknown) =>
   error instanceof ProviderError && error.status !== null && RETRYABLE_STATUSES.has(error.status)
 
-/**
- * Gemini, with one more try after a short pause when Google answers with a status it advises to
- * retry. Both tries share Gemini's time, so the fallback model still gets the rest of it.
- */
-async function askPrimary(
-  providers: Providers,
+/** Full jitter: a random pause up to the exponential cap, or the pause the provider asked for. */
+export function retryDelay(retry: number, baseMs: number, askedMs: number | null): number {
+  const jittered = Math.random() * baseMs * 2 ** retry
+  return askedMs === null ? jittered : Math.max(askedMs, jittered)
+}
+
+/** One Gemini model, retried after the statuses Google advises to retry, within its own time. */
+async function askWithRetries(
+  provider: ModelProvider,
   prompt: Prompt,
-  timeLeft: () => number,
+  modelLeft: () => number,
+  baseDelayMs: number,
 ): Promise<string> {
-  const stopAt = Math.max(timeLeft() - PRIMARY_TIMEOUT_MS, 0)
-  const primaryLeft = () => timeLeft() - stopAt
-  try {
-    return await providers.primary.generate(prompt, AbortSignal.timeout(primaryLeft()))
-  } catch (error) {
-    const delay = providers.retryDelayMs ?? PRIMARY_RETRY_DELAY_MS
-    if (!isRetryable(error) || primaryLeft() < delay + MIN_ATTEMPT_MS) throw error
-    await new Promise((resolve) => setTimeout(resolve, delay))
-    return await providers.primary.generate(prompt, AbortSignal.timeout(primaryLeft()))
+  for (let retry = 0; ; retry++) {
+    try {
+      return await provider.generate(prompt, AbortSignal.timeout(modelLeft()))
+    } catch (error) {
+      const asked = error instanceof ProviderError ? error.retryAfterMs : null
+      const delay = retryDelay(retry, baseDelayMs, asked)
+      const fits = modelLeft() >= delay + MIN_ATTEMPT_MS
+      if (!isRetryable(error) || retry >= MAX_RETRIES || !fits) throw error
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    }
   }
+}
+
+/** Where the chain starts: the diagnostics panel can take the main model, or all Gemini, away. */
+function firstProvider(simulate: Simulation | undefined, providers: Providers): ModelProvider {
+  if (simulate === 'gemini-down') return providers.fallback ?? providers.primary
+  if (simulate === 'primary-down') {
+    return providers.backups?.[0] ?? providers.fallback ?? providers.primary
+  }
+  return providers.primary
 }
 
 /** One question to the model: what to ask, and how to check an answer. */
@@ -298,8 +346,7 @@ async function askModel<T>(
     promptVersion: PROMPT_VERSION,
   })
 
-  let provider =
-    task.simulate === 'primary-down' && providers.fallback ? providers.fallback : providers.primary
+  let provider = firstProvider(task.simulate, providers)
   const repairs: string[] = []
   let previousAnswer = ''
   let issues: string[] = []
@@ -411,7 +458,11 @@ export async function recognizePage(
       },
       lastChance: read,
     },
-    { primary: providers.primary, retryDelayMs: providers.retryDelayMs },
+    {
+      primary: providers.primary,
+      ...(providers.backups ? { backups: providers.backups } : {}),
+      ...(providers.retryDelayMs === undefined ? {} : { retryDelayMs: providers.retryDelayMs }),
+    },
     now,
   )
   return { text: value.text, meta }
