@@ -139,6 +139,8 @@ interface LogLine {
   /** Why each model that did not answer failed, or why a check could not be made: codes only. */
   failures?: string
   attempts?: number
+  /** Why the first answer was sent back, by kind: "money", "language", "schema"… */
+  retry?: string
   pages?: number
   chars?: number
 }
@@ -188,9 +190,6 @@ async function handle(
   if (!(await visitorLimiter.limit({ key: `ip:${ip}` })).success) {
     return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
   }
-  if (!(await env.GLOBAL_LIMITER.limit({ key: 'all' })).success)
-    return fail('BUSY', 503, { 'Retry-After': '60' })
-
   const body = await readBodyWithLimit(request, route.maxBytes)
   if (body === null) return fail('PAYLOAD_TOO_LARGE', 413)
 
@@ -204,6 +203,10 @@ async function handle(
   if (parsed === 'too-long') return fail('PAYLOAD_TOO_LARGE', 413)
   if (parsed === 'invalid') return fail('BAD_REQUEST', 400)
   if (parsed.simulate === 'rate-limited') return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
+  // The shared minute is spent only on a request about to reach a model: one refused above, as
+  // junk or as too long, takes nothing from the other visitors.
+  if (!(await env.GLOBAL_LIMITER.limit({ key: 'all' })).success)
+    return fail('BUSY', 503, { 'Retry-After': '60' })
   if (parsed.simulate === 'gemini-down') {
     const run = await takeGeminiDownRun(env.COUNTERS)
     if (run === 'used-up') return fail('SIMULATION_LIMIT', 429)
@@ -231,6 +234,7 @@ async function handle(
       fallback: answer.body.meta.fallbackReason,
       failures: answer.body.meta.failures?.join(','),
       attempts: answer.body.meta.attempts,
+      retry: answer.body.meta.retryReasons?.join(','),
       pages: answer.pages,
       chars: answer.chars,
     })

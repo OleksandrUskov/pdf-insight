@@ -86,7 +86,7 @@ afterEach(() => {
 })
 
 describe('the Worker', () => {
-  it('knows only its two endpoints', async () => {
+  it('knows only its three endpoints', async () => {
     const response = await call(post('/api/other', mergeBody))
 
     expect(response.status).toBe(404)
@@ -100,8 +100,8 @@ describe('the Worker', () => {
     expect(gemini).not.toHaveBeenCalled()
   })
 
-  it('answers the preflight of the demo for both endpoints', async () => {
-    for (const path of ['/api/analyze', '/api/merge']) {
+  it('answers the preflight of the demo for every endpoint', async () => {
+    for (const path of ['/api/analyze', '/api/merge', '/api/ocr']) {
       const response = await call(request(path, { method: 'OPTIONS', headers: { Origin: ORIGIN } }))
       expect(response.status).toBe(204)
       expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN)
@@ -319,6 +319,15 @@ describe('the Worker', () => {
 
 describe('the guards', () => {
   const ocrBody = { page: 11, mimeType: 'image/jpeg', image: 'aGVsbG8=' }
+
+  it("spends no one else's share of the minute on a request refused as junk", async () => {
+    const shared = limiter(true)
+
+    const response = await call(post('/api/analyze', {}), makeEnv({ GLOBAL_LIMITER: shared }))
+
+    expect(response.status).toBe(400)
+    expect(shared.limit).not.toHaveBeenCalled()
+  })
 
   it('turns everyone away while the global limit is reached, before any model is asked', async () => {
     const response = await call(

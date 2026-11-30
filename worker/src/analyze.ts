@@ -21,6 +21,7 @@ import { withoutInjectionLines } from '../../shared/injection'
 import { DATE_WORD_LANGUAGES, invalidDateWords, parseDate } from '../../shared/dates'
 import { bareFigures, moneyGrounded, moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
+import { proseInOtherLanguage } from './prose-language'
 import {
   buildMergePrompt,
   buildOcrPrompt,
@@ -96,12 +97,47 @@ export interface Providers {
   retryDelayMs?: number
 }
 
-type Checked<T> = { ok: true; value: T } | { ok: false; issues: string[] }
+/** The kind of a problem in an answer: what the log line and the result's meta report. */
+export type IssueKind =
+  'json' | 'schema' | 'language-code' | 'language' | 'money' | 'date-word' | 'calendar-date'
 
-const schemaIssues = (error: z.ZodError) =>
-  error.issues
-    .slice(0, MAX_ISSUES)
-    .map((issue) => `${issue.path.join('.') || 'answer'}: ${issue.message}`)
+/** A problem in an answer: its kind, and the line sent back to the model with the retry. */
+interface Issue {
+  kind: IssueKind
+  text: string
+}
+
+type Checked<T> = { ok: true; value: T } | { ok: false; issues: Issue[] }
+
+const schemaIssues = (error: z.ZodError): Issue[] =>
+  error.issues.slice(0, MAX_ISSUES).map((issue) => ({
+    kind: 'schema',
+    text: `${issue.path.join('.') || 'answer'}: ${issue.message}`,
+  }))
+
+/**
+ * The model's own words quoted back in a retry are cut short: text the document talked the model
+ * into copying must not fill the part of the retry written in the app's own voice.
+ */
+const MAX_QUOTED_CHARS = 160
+const quotedBack = (text: string) =>
+  text.length > MAX_QUOTED_CHARS ? `${text.slice(0, MAX_QUOTED_CHARS)}…` : text
+
+/** A summary written in another language than the document's is sent back once (F-03). */
+function proseLanguageIssues(
+  { summarySentences, keyPoints }: MergedSummary,
+  language: string,
+): Issue[] {
+  const written = proseInOtherLanguage([...summarySentences, ...keyPoints], language)
+  return written
+    ? [
+        {
+          kind: 'language',
+          text: `summarySentences and keyPoints are written in "${written}"; write them in the language of the document body, "${language}"`,
+        },
+      ]
+    : []
+}
 
 /** Schema first, then the checks a schema cannot express. */
 function checkExtraction(
@@ -113,33 +149,46 @@ function checkExtraction(
   if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
 
   const extraction = parsed.data
-  const issues: string[] = []
+  const issues: Issue[] = []
   if (!/^[a-z]{2}$/.test(extraction.language)) {
-    issues.push('language: must be a lowercase ISO 639-1 code such as "pl"')
+    issues.push({
+      kind: 'language-code',
+      text: 'language: must be a lowercase ISO 639-1 code such as "pl"',
+    })
   }
+  issues.push(...proseLanguageIssues(extraction, extraction.language))
   // documentDate is not checked: the app reads the date from documentDateSource, so a retry spent
   // on its format would be wasted.
   for (const sentence of ungroundedProse(extraction, documentMoney, documentBare)) {
-    issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
+    issues.push({
+      kind: 'money',
+      text: `this sentence states an amount the document does not contain: "${quotedBack(sentence)}"`,
+    })
   }
   issues.push(...misspelledDates(extraction, extraction.language))
   for (const { date } of extraction.dates) {
-    if (parseDate(date)?.iso !== date) issues.push(`dates: "${date}" is not a real calendar date`)
+    if (parseDate(date)?.iso !== date) {
+      issues.push({
+        kind: 'calendar-date',
+        text: `dates: "${quotedBack(date)}" is not a real calendar date`,
+      })
+    }
   }
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: extraction }
+  return issues.length > 0
+    ? { ok: false, issues: issues.slice(0, MAX_ISSUES) }
+    : { ok: true, value: extraction }
 }
 
 /** Dates in the summary or key points whose month word is no month; only for known languages. */
 function misspelledDates(
   { summarySentences, keyPoints }: MergedSummary,
   language: string,
-): string[] {
+): Issue[] {
   if (!DATE_WORD_LANGUAGES.has(language)) return []
-  return [...summarySentences, ...keyPoints]
-    .flatMap(invalidDateWords)
-    .map(
-      (phrase) => `this date has no valid month name: "${phrase}"; write dates as the input does`,
-    )
+  return [...summarySentences, ...keyPoints].flatMap(invalidDateWords).map((phrase) => ({
+    kind: 'date-word',
+    text: `this date has no valid month name: "${quotedBack(phrase)}"; write dates as the input does`,
+  }))
 }
 
 /** The merged summary of a long document may name only money that its parts name. */
@@ -151,13 +200,17 @@ function checkMergedSummary(
   const parsed = mergedSummarySchema.safeParse(value)
   if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
 
-  const issues = [
-    ...ungroundedProse(parsed.data, partsMoney).map(
-      (sentence) => `this sentence states an amount the parts do not contain: "${sentence}"`,
-    ),
+  const issues: Issue[] = [
+    ...ungroundedProse(parsed.data, partsMoney).map((sentence) => ({
+      kind: 'money' as const,
+      text: `this sentence states an amount the parts do not contain: "${quotedBack(sentence)}"`,
+    })),
+    ...proseLanguageIssues(parsed.data, language),
     ...misspelledDates(parsed.data, language),
   ]
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: parsed.data }
+  return issues.length > 0
+    ? { ok: false, issues: issues.slice(0, MAX_ISSUES) }
+    : { ok: true, value: parsed.data }
 }
 
 /**
@@ -361,12 +414,15 @@ async function askModel<T>(
     repairs,
     durationMs: now() - started,
     promptVersion: PROMPT_VERSION,
+    ...(retryReasons.length > 0 ? { retryReasons: [...retryReasons] } : {}),
   })
 
   let provider = firstProvider(task.simulate, providers)
   const repairs: string[] = []
   let previousAnswer = ''
-  let issues: string[] = []
+  let issues: Issue[] = []
+  // Why the first answer was sent back, by kind: the log and the result's meta say it.
+  let retryReasons: IssueKind[] = []
   // A schema-valid first answer that failed a check: kept, in case the retry gives nothing better.
   let firstAnswer: { value: T; provider: ModelProvider } | null = null
   const withFirstAnswer = (attempts: number) =>
@@ -386,7 +442,14 @@ async function askModel<T>(
         ? task.prompt
         : {
             ...task.prompt,
-            parts: [...task.prompt.parts, retryPart(previousAnswer, issues, task.nonce)],
+            parts: [
+              ...task.prompt.parts,
+              retryPart(
+                previousAnswer,
+                issues.map((issue) => issue.text),
+                task.nonce,
+              ),
+            ],
           }
     let answer: Awaited<ReturnType<typeof generate>>
     try {
@@ -405,7 +468,10 @@ async function askModel<T>(
     repairs.push(...parsed.repairs)
     const checked = parsed.ok
       ? task.check(parsed.value)
-      : { ok: false as const, issues: ['the answer is not a valid JSON object'] }
+      : {
+          ok: false as const,
+          issues: [{ kind: 'json' as const, text: 'the answer is not a valid JSON object' }],
+        }
 
     if (checked.ok) return { value: checked.value, meta: metaFor(provider, attempt, repairs) }
 
@@ -420,11 +486,12 @@ async function askModel<T>(
 
     previousAnswer = text
     issues = checked.issues
+    if (attempt === 1) retryReasons = [...new Set(issues.map((issue) => issue.kind))]
   }
 
   const kept = withFirstAnswer(2)
   if (kept) return kept
-  throw new AiInvalidError(issues)
+  throw new AiInvalidError(issues.map((issue) => issue.text))
 }
 
 const newNonce = () => crypto.randomUUID().slice(0, 8)
@@ -495,7 +562,9 @@ export async function recognizePage(
       simulate: undefined,
       check: (answer) => {
         const text = read(answer)
-        return text ? { ok: true, value: text } : { ok: false, issues: ['text: expected a string'] }
+        return text
+          ? { ok: true, value: text }
+          : { ok: false, issues: [{ kind: 'schema', text: 'text: expected a string' }] }
       },
       lastChance: read,
     },

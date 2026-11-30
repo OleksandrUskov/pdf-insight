@@ -12,13 +12,13 @@ import { FALLBACK_WINDOW_TOKENS, MAX_OUTPUT_TOKENS } from './providers'
 const INSTRUCTION_TOKENS = 1_350 + 200
 const CHARACTERS_PER_TOKEN_FLOOR = 2.2
 
-/** A rate limit of the Worker, requests a minute, read from its configuration. */
+/** A rate limit of the Worker, in requests a minute, read from its configuration: limit and period. */
 function requestsPerMinute(name: string): number {
-  const limit = new RegExp(String.raw`"name":\s*"${name}"[^}]*"limit":\s*(\d+)`).exec(
-    wranglerConfig,
-  )?.[1]
-  if (!limit) throw new Error(`${name} not found in wrangler.jsonc`)
-  return Number(limit)
+  const found = new RegExp(
+    String.raw`"name":\s*"${name}"[^}]*"limit":\s*(\d+),\s*"period":\s*(\d+)`,
+  ).exec(wranglerConfig)
+  if (!found?.[1] || !found[2]) throw new Error(`${name} not found in wrangler.jsonc`)
+  return (Number(found[1]) * 60) / Number(found[2])
 }
 
 /** The largest document: five scanned pages read by OCR, six parts, and the merge. */
