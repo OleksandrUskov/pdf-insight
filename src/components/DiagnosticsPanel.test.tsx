@@ -32,7 +32,7 @@ async function renderOpen(state: AnalysisState, { canRun = true, busy = false } 
   const onRun = vi.fn()
   const user = userEvent.setup()
   render(<DiagnosticsPanel state={state} canRun={canRun} busy={busy} onRun={onRun} />)
-  await user.click(screen.getByText('Diagnostyka: symulacja błędów'))
+  await user.click(screen.getByText('Diagnostyka dla sprawdzających: symulacja błędów'))
   return { onRun, user }
 }
 

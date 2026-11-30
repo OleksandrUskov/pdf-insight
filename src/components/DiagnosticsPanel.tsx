@@ -136,7 +136,10 @@ interface Props {
 export function DiagnosticsPanel({ state, canRun, busy, onRun }: Props) {
   return (
     <details className="card diagnostics">
-      <summary>Diagnostyka: symulacja błędów</summary>
+      <summary>Diagnostyka dla sprawdzających: symulacja błędów</summary>
+      <p className="card__note">
+        Panel jest w demo celowo: pozwala sprawdzić obsługę błędów bez psucia własnego połączenia.
+      </p>
       <p className="card__note">
         Analizuje jeszcze raz wczytany dokument, z jedną włączoną usterką. Usterki serwera działają
         na prawdziwej odpowiedzi modelu.
