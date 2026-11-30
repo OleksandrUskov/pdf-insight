@@ -83,3 +83,22 @@ describe('English amounts', () => {
     ])
   })
 })
+
+describe('words and grosze', () => {
+  it.each([
+    ['2,5 tys. zł', 2500],
+    ['1,2 mld zł', 1_200_000_000],
+    ['3 mln zł', 3_000_000],
+    ['EUR 1,5 mln', 1_500_000],
+  ])('reads %s as %d', (quote, value) => {
+    expect(parseAmount(quote)?.value).toBe(value)
+  })
+
+  it('does not take the grosze written as 00/100 for an amount', () => {
+    const money = moneyMentions(
+      'Słownie: cztery tysiące pięćset złotych 00/100, a odsetki złotych 50/100.',
+    )
+
+    expect([...money]).toEqual([])
+  })
+})

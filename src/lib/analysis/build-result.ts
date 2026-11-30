@@ -50,7 +50,23 @@ export function quoteFound(quote: string, foldedText: string): boolean {
       !isWordCharacter(needle.at(-1)) || !isWordCharacter(foldedText[at + needle.length])
     if (startsCleanly && endsCleanly) return true
   }
-  return needle.length >= 8 && foldedText.replace(/\s/g, '').includes(squash(quote))
+  return needle.length >= 8 && squashedQuoteFound(squash(quote), foldedText.replace(/\s/g, ''))
+}
+
+const isDigit = (char: string | undefined) => char !== undefined && /\p{N}/u.test(char)
+
+/**
+ * The space-free search, for text the PDF broke in an odd place. Without spaces there are no word
+ * edges, but a figure still must not be the tail or the head of a longer one: "1 000,00 PLN" is
+ * not in "41 000,00 PLN".
+ */
+function squashedQuoteFound(quote: string, text: string): boolean {
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    const startsCleanly = !isDigit(quote[0]) || !isDigit(text[at - 1])
+    const endsCleanly = !isDigit(quote.at(-1)) || !isDigit(text[at + quote.length])
+    if (startsCleanly && endsCleanly) return true
+  }
+  return false
 }
 
 function wordsOf(text: string): string[] {
@@ -61,7 +77,7 @@ function wordsOf(text: string): string[] {
 
 /** Polish declension changes the end of a name ("Paweł" → "Pawła"), so names compare by stem. */
 function stem(word: string): string {
-  return word.slice(0, Math.max(3, word.length - 2))
+  return word.slice(0, Math.max(2, word.length - 2))
 }
 
 /** A person is found when the stems of the first name and the surname stand within three words. */
@@ -80,12 +96,30 @@ export function personFound(name: string, textWords: readonly string[]): boolean
 }
 
 const LEGAL_FORM =
-  /\s*(sp\.?\s*z\s*o\.?\s*o\.?|s\.?\s*a\.?|sp\.?\s*k\.?|sp\.?\s*j\.?|gmbh|ltd\.?|inc\.?)$/u
+  /\s*(?<![\p{L}\p{N}])(sp\.?\s*z\s*o\.?\s*o\.?|s\.?\s*a\.?|sp\.?\s*k\.?|sp\.?\s*j\.?|gmbh|ltd\.?|inc\.?)$/u
 
-/** An organisation is found when its name without the legal form is in the text. */
-export function organizationFound(name: string, foldedText: string): boolean {
+/**
+ * An organisation is found when its name without the legal form is in the text. Declension changes
+ * the first words of many Polish names ("Fundacja Otwarta Wiedza" is written "w siedzibie Fundacji
+ * Otwarta Wiedza"), so a name of two words or more is also found when its words stand in the text
+ * one after another, in the same order, each with its ending changed. A one-word name is not: its
+ * stem would match too much, and a declined brand keeps its whole name inside ("Orlenu").
+ */
+export function organizationFound(
+  name: string,
+  foldedText: string,
+  textWords: readonly string[],
+): boolean {
   const core = fold(name).replace(LEGAL_FORM, '').trim()
-  return core.length >= 2 && foldedText.includes(core)
+  if (core.length < 2) return false
+  if (foldedText.includes(core)) return true
+  const stems = wordsOf(core).map(stem)
+  return (
+    stems.length >= 2 &&
+    textWords.some((_, start) =>
+      stems.every((wordStem, offset) => textWords[start + offset]?.startsWith(wordStem) ?? false),
+    )
+  )
 }
 
 /** A title is kept when at least 80% of its longer words appear in the document. */
@@ -104,6 +138,11 @@ function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] {
     seen.add(itemKey)
     return true
   })
+}
+
+/** The amount a quote states: the one written next to a currency, else the first number in it. */
+function amountIn(quote: string) {
+  return parseAmount([...amountMentions(quote).values()][0] ?? quote)
 }
 
 export function buildResult(
@@ -137,7 +176,7 @@ export function buildResult(
    * "12 500,00 zł"): the same value in the same currency, read from the quote or from the model.
    */
   const amountInOtherWords = (amount: ExtractedAmount) => {
-    const quoted = parseAmount(amount.source)
+    const quoted = amountIn(amount.source)
     const currency = normalizeCurrency(amount.currency)
     const keys = [
       quoted?.currency ? moneyKey(quoted.value, quoted.currency) : null,
@@ -156,7 +195,9 @@ export function buildResult(
   }
 
   const amounts = extraction.amounts.flatMap((amount) => {
-    const quoted = quoteFound(amount.source, foldedText)
+    // A quote holding no amount ("Wynagrodzenie") proves nothing about the model's figure: then
+    // the document's own words for that figure are needed, as for a quote not found at all.
+    const quoted = quoteFound(amount.source, foldedText) && amountIn(amount.source) !== null
     const source = quoted ? amount.source.trim() : amountInOtherWords(amount)
     if (!source) {
       drop('amounts', amount.source, 'not found in the document')
@@ -166,15 +207,16 @@ export function buildResult(
       drop('amounts', amount.source, 'no description')
       return []
     }
-    const parsed = parseAmount(source)
+    const parsed = amountIn(source)
     const currency = parsed?.currency ?? normalizeCurrency(amount.currency)
-    if (!currency) {
+    if (!parsed || !currency) {
       drop('amounts', amount.source, 'no ISO 4217 currency')
       return []
     }
     return [
       {
-        value: parsed?.value ?? amount.value,
+        // Read from the document's words, never taken from the model.
+        value: parsed.value,
         currency,
         context: amount.context.trim(),
         source,
@@ -195,14 +237,20 @@ export function buildResult(
       return []
     }
     const parsed = parseDate(source)
-    // A date written in a way the parser does not know keeps the model's reading, if that is a
-    // real day; a numeric date the model read month first keeps that reading too.
+    // A date written in a way the parser does not know ("do końca 2026 r.") keeps the model's
+    // reading, if that is a real day in a year the quote states; a numeric date the model read
+    // month first keeps that reading too.
     const modelDate = parseDate(item.date)?.iso === item.date ? item.date : null
+    const yearStated =
+      modelDate !== null &&
+      new RegExp(String.raw`(?<!\d)${modelDate.slice(0, 4)}(?!\d)`).test(source)
     const iso = parsed
       ? monthFirstReading(source) === modelDate && modelDate
         ? modelDate
         : parsed.iso
-      : modelDate
+      : yearStated
+        ? modelDate
+        : null
     if (!iso) {
       drop('dates', item.source, 'not a date')
       return []
@@ -250,7 +298,7 @@ export function buildResult(
     keyPoints: extraction.keyPoints.map((point) => point.trim()).filter(Boolean),
     entities: {
       organizations: keep('organizations', extraction.organizations, (name) =>
-        organizationFound(name, foldedText),
+        organizationFound(name, foldedText, textWords),
       ),
       people: keep('people', extraction.people, (name) => personFound(name, textWords)),
     },
@@ -282,9 +330,10 @@ export function buildResult(
           ...findInjectionLines(
             document.pages.map((page) => ({ page: page.pageNumber, text: page.text })),
           ).map((line) => line.page),
-          ...extraction.injectionAttempts.flatMap((attempt) =>
-            attempt.page ? [attempt.page] : [],
-          ),
+          ...extraction.injectionAttempts.flatMap((attempt) => {
+            const page = pageOf(attempt.page)
+            return page ? [page] : []
+          }),
         ]),
       ].sort((a, b) => a - b),
       dropped,

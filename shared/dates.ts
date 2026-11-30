@@ -64,6 +64,21 @@ const MONTHS_ENGLISH_SHORT = [
   'nov',
   'dec',
 ]
+/** Polish month abbreviations, as in "30 lis 2026", folded. */
+const MONTHS_POLISH_SHORT = [
+  'sty',
+  'lut',
+  'mar',
+  'kwi',
+  'maj',
+  'cze',
+  'lip',
+  'sie',
+  'wrz',
+  'paz',
+  'lis',
+  'gru',
+]
 const QUARTERS: Record<string, number> = {
   i: 1,
   ii: 2,
@@ -98,7 +113,9 @@ function monthNumber(word: string): number | null {
     if (index >= 0) return index + 1
   }
   const short = MONTHS_ENGLISH_SHORT.indexOf(word === 'sept' ? 'sep' : word)
-  return short >= 0 ? short + 1 : null
+  if (short >= 0) return short + 1
+  const polishShort = MONTHS_POLISH_SHORT.indexOf(word)
+  return polishShort >= 0 ? polishShort + 1 : null
 }
 
 /** Parses one date phrase; null when it is not a date, or not a real calendar day. */

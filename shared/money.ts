@@ -103,7 +103,7 @@ export function moneyKey(value: number, currency: string): string {
  */
 export function amountMentions(text: string): Map<string, string> {
   const pattern = new RegExp(
-    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d])`,
+    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d/])`,
     'giu',
   )
   const found = new Map<string, string>()
