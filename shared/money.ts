@@ -1,9 +1,9 @@
 import { collapseSpaces } from './text'
 
 /**
- * Reading money the way Polish documents write it: "184 500,00 zł", "4,2 mln zł", "1,15 zł/km",
- * "2 150 EUR", "EUR 40", "$890". The model quotes the amount; this code, not the model, turns the
- * quote into a number and an ISO 4217 code.
+ * Reading money as Polish and English documents write it: "184 500,00 zł", "4,2 mln zł",
+ * "1,15 zł/km", "2 150 EUR", "EUR 40", "$1,234.56", "USD 12,500", "€2.5m". The model quotes the
+ * amount; this code, not the model, turns the quote into a number and an ISO 4217 code.
  */
 
 const CURRENCY_ALIASES: readonly (readonly [RegExp, string])[] = [
@@ -19,13 +19,26 @@ const CURRENCY_ALIASES: readonly (readonly [RegExp, string])[] = [
 const CURRENCY = String.raw`(?:zł\.?|zl|PLN|złotych|złote|złoty|złotego|EUR|€|euro|USD|US\$|\$|GBP|£|CHF|CZK|Kč)`
 
 /**
- * A number as Polish documents write it: thousands separated by spaces or dots before exactly
- * three digits, an optional decimal part after a comma or a dot.
+ * A number with its thousands grouped by spaces, dots or commas before exactly three digits
+ * ("184 500", "1.234", "12,500"), and an optional decimal part of one or two digits after a comma
+ * or a dot. Money never has three decimals, which is what tells "12,500" from "12,50".
  */
-const NUMBER = String.raw`\d{1,3}(?:[ .]\d{3})+(?:[,.]\d{1,2})?|\d+(?:[,.]\d{1,2})?`
+const NUMBER = String.raw`\d{1,3}(?:[ .,]\d{3})+(?:[,.]\d{1,2})?|\d+(?:[,.]\d{1,2})?`
 
-const MULTIPLIER = String.raw`(?:tys\.?|mln\.?|mld\.?)`
-const MULTIPLIER_VALUES: Record<string, number> = { tys: 1e3, mln: 1e6, mld: 1e9 }
+/** "4,2 mln", "3 tys.", "€2.5m", "$3bn", "1.2 million"; never the "m" of "m2" or of "mies.". */
+const MULTIPLIER = String.raw`(?:thousand|million|billion|tys\.?|mln\.?|mld\.?|bn|mn|k|m)(?![\p{L}\p{N}])`
+const MULTIPLIER_VALUES: Record<string, number> = {
+  tys: 1e3,
+  thousand: 1e3,
+  k: 1e3,
+  mln: 1e6,
+  million: 1e6,
+  mn: 1e6,
+  m: 1e6,
+  mld: 1e9,
+  billion: 1e9,
+  bn: 1e9,
+}
 
 /** The ISO 4217 codes the JavaScript runtime knows: three capital letters alone prove nothing. */
 const ISO_4217 = new Set(Intl.supportedValuesOf('currency'))
@@ -39,9 +52,14 @@ export function normalizeCurrency(raw: string): string | null {
   return ISO_4217.has(token) ? token : null
 }
 
+/**
+ * The last separator followed by one or two digits is the decimal point; every other separator
+ * groups thousands. "1,234.56", "1.234,56", "184 500,00" and "12,500" all read correctly.
+ */
 function toNumber(written: string): number {
-  // Separators followed by exactly three digits group thousands; what is left is the decimal part.
-  return Number(written.replace(/[ .](?=\d{3}(?:\D|$))/g, '').replace(',', '.'))
+  const decimal = /[,.](\d{1,2})$/.exec(written)
+  const whole = (decimal ? written.slice(0, decimal.index) : written).replace(/[ .,]/g, '')
+  return Number(decimal ? `${whole}.${decimal[1] ?? ''}` : whole)
 }
 
 /** Money compares as whole cents, because 1.15 * 100 is 114.99999999999999 in JavaScript. */
@@ -79,7 +97,7 @@ export function parseAmount(quote: string): ParsedAmount | null {
  */
 export function moneyMentions(text: string): Set<string> {
   const pattern = new RegExp(
-    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?![\d])`,
+    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d])`,
     'giu',
   )
   const found = new Set<string>()

@@ -15,10 +15,14 @@ function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
       `Na stronie ${meta.injectionPages.join(', ')} wykryto tekst skierowany do systemów AI. Potraktowano go jak treść dokumentu, a zawartych w nim poleceń nie wykonano.`,
     )
   }
-  if (meta.dropped.length > 0) {
-    notes.push(
-      `Pominięto pozycje, których nie znaleziono w tekście dokumentu: ${meta.dropped.map((item) => `„${item.value}”`).join(', ')}.`,
-    )
+  const quote = (items: typeof meta.dropped) => items.map((item) => `„${item.value}”`).join(', ')
+  const notFound = meta.dropped.filter((item) => item.reason === 'not found in the document')
+  const unreadable = meta.dropped.filter((item) => item.reason !== 'not found in the document')
+  if (notFound.length > 0) {
+    notes.push(`Pominięto pozycje, których nie znaleziono w tekście dokumentu: ${quote(notFound)}.`)
+  }
+  if (unreadable.length > 0) {
+    notes.push(`Pominięto pozycje, których nie udało się odczytać: ${quote(unreadable)}.`)
   }
   for (const sentence of meta.unverifiedSentences) {
     notes.push(`To zdanie podaje kwotę, której nie znaleziono w dokumencie: „${sentence}”.`)

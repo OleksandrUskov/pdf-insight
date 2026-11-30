@@ -1,6 +1,6 @@
 import type { AnalyzeResponse } from '../../../shared/api'
 import { validateAnalysis, type Analysis, type ResultMeta } from '../../../shared/analysis-schema'
-import { parseDate } from '../../../shared/dates'
+import { monthFirstReading, parseDate } from '../../../shared/dates'
 import { findInjectionLines, withoutInjectionLines } from '../../../shared/injection'
 import { moneyMentions, normalizeCurrency, parseAmount, toCents } from '../../../shared/money'
 import { fold, squash } from '../../../shared/text'
@@ -114,9 +114,17 @@ export function buildResult(
     dropped.push({ field, value, reason })
   }
 
+  /** A page the model cites must be a real page number; anything else becomes "unknown". */
+  const pageOf = (page: number | null) =>
+    page !== null && Number.isInteger(page) && page >= 1 ? page : null
+
   const amounts = extraction.amounts.flatMap((amount) => {
     if (!quoteFound(amount.source, foldedText)) {
       drop('amounts', amount.source, 'not found in the document')
+      return []
+    }
+    if (!amount.context.trim()) {
+      drop('amounts', amount.source, 'no description')
       return []
     }
     const parsed = parseAmount(amount.source)
@@ -131,30 +139,47 @@ export function buildResult(
         currency,
         context: amount.context.trim(),
         source: amount.source.trim(),
-        page: amount.page,
+        page: pageOf(amount.page),
       },
     ]
   })
 
   const dates = extraction.dates.flatMap((item) => {
-    const parsed = quoteFound(item.source, foldedText) ? parseDate(item.source) : null
-    if (!parsed) {
-      drop('dates', item.source, 'not found in the document or not a date')
+    if (!quoteFound(item.source, foldedText)) {
+      drop('dates', item.source, 'not found in the document')
       return []
     }
+    if (!item.context.trim()) {
+      drop('dates', item.source, 'no description')
+      return []
+    }
+    const parsed = parseDate(item.source)
+    // A date written in a way the parser does not know keeps the model's reading, if that is a
+    // real day; a numeric date the model read month first keeps that reading too.
+    const modelDate = parseDate(item.date)?.iso === item.date ? item.date : null
+    const iso = parsed
+      ? monthFirstReading(item.source) === modelDate && modelDate
+        ? modelDate
+        : parsed.iso
+      : modelDate
+    if (!iso) {
+      drop('dates', item.source, 'not a date')
+      return []
+    }
+    const precision = parsed?.iso === iso ? parsed.precision : 'day'
     return [
       {
-        date: parsed.iso,
+        date: iso,
         context: item.context.trim(),
-        ...(parsed.precision === 'day' ? {} : { precision: parsed.precision }),
+        ...(precision === 'day' ? {} : { precision }),
         source: item.source.trim(),
-        page: item.page,
+        page: pageOf(item.page),
       },
     ]
   })
 
   const keep = (field: string, names: readonly string[], found: (name: string) => boolean) =>
-    uniqueBy(names, fold).filter((name) => {
+    uniqueBy(names.map((name) => name.trim()).filter(Boolean), fold).filter((name) => {
       if (found(name)) return true
       drop(field, name, 'not found in the document')
       return false
@@ -175,8 +200,11 @@ export function buildResult(
         extraction.title && titleFound(extraction.title, textWordSet) ? extraction.title : null,
       date: documentDate?.precision === 'day' ? documentDate.iso : null,
     },
-    summary: extraction.summarySentences.map((sentence) => sentence.trim()).join(' '),
-    keyPoints: extraction.keyPoints,
+    summary: extraction.summarySentences
+      .map((sentence) => sentence.trim())
+      .filter(Boolean)
+      .join(' '),
+    keyPoints: extraction.keyPoints.map((point) => point.trim()).filter(Boolean),
     entities: {
       organizations: keep('organizations', extraction.organizations, (name) =>
         organizationFound(name, foldedText),
@@ -194,7 +222,7 @@ export function buildResult(
       a.date.localeCompare(b.date),
     ),
     keywords: uniqueBy(
-      extraction.keywords.map((keyword) => keyword.trim()),
+      extraction.keywords.map((keyword) => keyword.trim()).filter(Boolean),
       fold,
     ).slice(0, 10),
     meta: {
