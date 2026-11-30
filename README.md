@@ -135,8 +135,10 @@ run gets `429 SIMULATION_LIMIT` and a Polish message; the other faults have no d
 ## Security
 
 - **The API key** exists only as a Worker secret. It is not in the code, not in a `VITE_` variable
-  (Vite would inline it into the public bundle) and not in git. gitleaks scans the full history on
-  every pull request and every push to `main`.
+  (Vite would inline it into the public bundle) and not in git. On every pull request and every push
+  to `main`, gitleaks scans every commit of every branch, merge commits included. The same CI job
+  first plants a fake key in a merge commit of a throwaway repository and fails unless gitleaks
+  finds it.
 - **Other websites are refused.** The Worker compares the `Origin` header with an exact allowlist
   before doing any work, so a page on another site cannot use the API, not even with a simple
   request that CORS would let through. A script outside a browser can send any `Origin` it likes:

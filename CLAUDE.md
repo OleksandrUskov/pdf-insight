@@ -39,8 +39,8 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
 ## Hard rules
 
 1. **The LLM API key lives only in the Worker's secrets** (brief, disqualifying). Never in `src/`,
-   never in a `VITE_` variable (Vite inlines those into the public bundle), never in git. gitleaks
-   scans the whole history in CI.
+   never in a `VITE_` variable (Vite inlines those into the public bundle), never in git. CI scans
+   every commit with gitleaks, merge commits included, after proving the scan finds a planted key.
 2. **AI output is validated twice with the shared schema**: in the Worker before it answers, and in
    the app before anything is displayed. An invalid answer gets one retry, then a Polish error
    message with a retry button (brief).
