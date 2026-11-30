@@ -21,13 +21,30 @@ const CURRENCY = String.raw`(?:zł\.?|zl|PLN|złotych|złote|złoty|złotego|EUR
 /**
  * A number with its thousands grouped by spaces, dots or commas before exactly three digits
  * ("184 500", "1.234", "12,500"), and an optional decimal part of one or two digits after a comma
- * or a dot. Money never has three decimals, which is what tells "12,500" from "12,50".
+ * or a dot. Money never has three decimals, which is what tells "12,500" from "12,50". At most five
+ * groups of thousands: no amount needs more, and the bound keeps the search linear on a long run
+ * of digit groups, which took seconds on a crafted text before.
  */
-const NUMBER = String.raw`\d{1,3}(?:[ .,]\d{3})+(?:[,.]\d{1,2})?|\d+(?:[,.]\d{1,2})?`
+const NUMBER = String.raw`\d{1,3}(?:[ .,]\d{3}){1,5}(?:[,.]\d{1,2})?|\d+(?:[,.]\d{1,2})?`
 
-/** "4,2 mln", "3 tys.", "€2.5m", "$3bn", "1.2 million"; never the "m" of "m2" or of "mies.". */
-const MULTIPLIER = String.raw`(?:thousand|million|billion|tys\.?|mln\.?|mld\.?|bn|mn|k|m)(?![\p{L}\p{N}])`
+/**
+ * "4,2 mln", "3 tys.", "2,5 miliona", "350 tysięcy", "€2.5m", "$3bn", "1.2 million"; never the "m"
+ * of "m2" or of "mies.".
+ */
+const MULTIPLIER = String.raw`(?:thousand|million|billion|tysiąc|tysiąca|tysiące|tysięcy|milion|miliona|miliony|milionów|miliard|miliarda|miliardy|miliardów|tys\.?|mln\.?|mld\.?|bn|mn|k|m)(?![\p{L}\p{N}])`
 const MULTIPLIER_VALUES: Record<string, number> = {
+  tysiąc: 1e3,
+  tysiąca: 1e3,
+  tysiące: 1e3,
+  tysięcy: 1e3,
+  milion: 1e6,
+  miliona: 1e6,
+  miliony: 1e6,
+  milionów: 1e6,
+  miliard: 1e9,
+  miliarda: 1e9,
+  miliardy: 1e9,
+  miliardów: 1e9,
   tys: 1e3,
   thousand: 1e3,
   k: 1e3,
@@ -114,7 +131,7 @@ export function moneyKey(value: number, currency: string): string {
  */
 export function amountMentions(text: string): Map<string, string> {
   const pattern = new RegExp(
-    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d/])`,
+    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})(?!\d)|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d/])`,
     'giu',
   )
   const found = new Map<string, string>()
@@ -133,4 +150,30 @@ export function amountMentions(text: string): Map<string, string> {
  */
 export function moneyMentions(text: string): Set<string> {
   return new Set(amountMentions(text).keys())
+}
+
+/**
+ * Figures shaped like money but written without a currency, as table cells are ("55 350,00"), by
+ * their value in cents. Only figures with two decimals count: a bare "1" or "2026" is no amount,
+ * and a date such as 12.03.2026 is not read as 12,03.
+ */
+export function bareFigures(text: string): Set<number> {
+  const pattern = /(?<![\d,.])\d{1,3}(?:[ .,]\d{3}){0,5}[,.]\d{2}(?![\d%]|[.,]\d)/gu
+  const found = new Set<number>()
+  for (const [figure] of collapseSpaces(text).matchAll(pattern)) {
+    found.add(toCents(toNumber(figure)))
+  }
+  return found
+}
+
+/**
+ * Is an amount named in prose stated by the document: next to a currency, or as a bare figure of
+ * a table whose currency the table states once ("55 350,00" under «Waluta: PLN»)?
+ */
+export function moneyGrounded(
+  key: string,
+  documentMoney: ReadonlySet<string>,
+  bare: ReadonlySet<number>,
+): boolean {
+  return documentMoney.has(key) || bare.has(Number(key.split('|')[0]))
 }

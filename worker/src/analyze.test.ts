@@ -558,6 +558,23 @@ describe('what the review found in the Worker', () => {
     expect(result.meta.attempts).toBe(2)
   })
 
+  it('accepts a summary naming a table cell with its currency, without spending the retry', async () => {
+    const invoice = `${documentText}\nFaktura zaliczkowa: Razem 55 350,00 23% 12 730,50 68 080,50\nDo zapłaty: 68 080,50 zł`
+    const answer = {
+      ...valid,
+      summarySentences: ['Zaliczka netto wynosi 55 350,00 zł.', ...valid.summarySentences.slice(1)],
+    }
+    const gemini = fakeModel('gemini', [json(answer)])
+
+    const result = await analyzeDocument(
+      { pageCount: 1, pages: [{ page: 1, text: invoice, source: 'text' }] },
+      { primary: gemini.provider, fallback: fakeModel('workers-ai', []).provider },
+    )
+
+    expect(gemini.generate).toHaveBeenCalledOnce()
+    expect(result.meta.attempts).toBe(1)
+  })
+
   it('says the fallback answered because Gemini timed out', async () => {
     const gemini = fakeModel('gemini', [
       new DOMException('The operation timed out.', 'TimeoutError'),
