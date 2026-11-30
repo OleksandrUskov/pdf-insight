@@ -1,5 +1,18 @@
-import { analyzeRequestSchema, MAX_DOCUMENT_CHARS, type ApiErrorCode } from '../../shared/api'
-import { AiInvalidError, AiUnavailableError, analyzeDocument } from './analyze'
+import {
+  analyzeRequestSchema,
+  MAX_REQUEST_CHARS,
+  mergeRequestSchema,
+  type AnalysisMeta,
+  type ApiErrorCode,
+  type Simulation,
+} from '../../shared/api'
+import {
+  AiInvalidError,
+  AiUnavailableError,
+  analyzeDocument,
+  mergeSummaries,
+  type Providers,
+} from './analyze'
 import type { Env } from './env'
 import {
   corsHeaders,
@@ -11,11 +24,66 @@ import {
 } from './http'
 import { geminiProvider, workersAiProvider } from './providers'
 
-/** The JSON body of the longest allowed document: Polish letters take two bytes in UTF-8. */
-const MAX_BODY_BYTES = MAX_DOCUMENT_CHARS * 3
+/** The JSON body of the longest allowed request: Polish letters take two bytes in UTF-8. */
+const MAX_BODY_BYTES = MAX_REQUEST_CHARS * 3
+
+interface Answer {
+  body: { meta: AnalysisMeta }
+  /** Numbers for the log line; never the text itself. */
+  pages?: number
+  chars?: number
+}
+
+/** A valid request for an endpoint, ready to run; or why the body is not one. */
+type ParsedRequest =
+  | { simulate: Simulation | undefined; run: (providers: Providers) => Promise<Answer> }
+  | 'invalid'
+  | 'too-long'
+
+/**
+ * The endpoints. Each one only parses its body and runs its task; every guard (origin, method,
+ * content type, size, rate limits) is shared, in `handle`.
+ */
+const ROUTES = new Map<string, (payload: unknown) => ParsedRequest>([
+  [
+    '/api/analyze',
+    (payload) => {
+      const parsed = analyzeRequestSchema.safeParse(payload)
+      if (!parsed.success) {
+        // The length rule is the only check on the request as a whole.
+        const tooLong = parsed.error.issues.some(
+          (issue) => issue.code === 'custom' && issue.path.length === 0,
+        )
+        return tooLong ? 'too-long' : 'invalid'
+      }
+      const request = parsed.data
+      return {
+        simulate: request.simulate,
+        run: async (providers) => ({
+          body: await analyzeDocument(request, providers),
+          pages: request.pages.length,
+          chars: request.pages.reduce((sum, page) => sum + page.text.length, 0),
+        }),
+      }
+    },
+  ],
+  [
+    '/api/merge',
+    (payload) => {
+      const parsed = mergeRequestSchema.safeParse(payload)
+      if (!parsed.success) return 'invalid'
+      const request = parsed.data
+      return {
+        simulate: request.simulate,
+        run: async (providers) => ({ body: await mergeSummaries(request, providers) }),
+      }
+    },
+  ],
+])
 
 interface LogLine {
   requestId: string
+  path: string
   status: number
   ms: number
   code?: ApiErrorCode
@@ -27,7 +95,7 @@ interface LogLine {
 
 /** One line per request with numbers only: never the document text, the file name or the IP. */
 function log(line: LogLine): void {
-  console.info(JSON.stringify({ event: 'analyze', ...line }))
+  console.info(JSON.stringify({ event: 'request', ...line }))
 }
 
 async function handle(
@@ -39,13 +107,14 @@ async function handle(
   const origin = request.headers.get('Origin')
   const allowed = parseAllowedOrigins(env.ALLOWED_ORIGINS)
   const cors = corsHeaders(origin, allowed)
+  const { pathname: path } = new URL(request.url)
   const fail = (code: ApiErrorCode, status: number, headers: Record<string, string> = {}) => {
-    log({ requestId, status, code, ms: Date.now() - started })
+    log({ requestId, path, status, code, ms: Date.now() - started })
     return errorResponse(code, status, requestId, { ...cors, ...headers })
   }
 
-  const { pathname } = new URL(request.url)
-  if (pathname !== '/api/analyze') return fail('NOT_FOUND', 404)
+  const route = ROUTES.get(path)
+  if (!route) return fail('NOT_FOUND', 404)
 
   // Cheapest checks first. CORS only stops a browser from reading the answer; a simple request
   // (text/plain) would still run this code, so the origin is checked here, before any work.
@@ -75,29 +144,27 @@ async function handle(
   } catch {
     return fail('BAD_REQUEST', 400)
   }
-  const parsed = analyzeRequestSchema.safeParse(payload)
-  if (!parsed.success) {
-    const tooLong = parsed.error.issues.some((issue) => issue.code === 'custom')
-    return tooLong ? fail('PAYLOAD_TOO_LARGE', 413) : fail('BAD_REQUEST', 400)
-  }
-  if (parsed.data.simulate === 'rate-limited')
-    return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
+  const parsed = route(payload)
+  if (parsed === 'too-long') return fail('PAYLOAD_TOO_LARGE', 413)
+  if (parsed === 'invalid') return fail('BAD_REQUEST', 400)
+  if (parsed.simulate === 'rate-limited') return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
 
   try {
-    const result = await analyzeDocument(parsed.data, {
+    const answer = await parsed.run({
       primary: geminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL),
       fallback: workersAiProvider(env.AI, env.FALLBACK_MODEL),
     })
     log({
       requestId,
+      path,
       status: 200,
       ms: Date.now() - started,
-      provider: result.meta.provider,
-      attempts: result.meta.attempts,
-      pages: parsed.data.pageCount,
-      chars: parsed.data.pages.reduce((sum, page) => sum + page.text.length, 0),
+      provider: answer.body.meta.provider,
+      attempts: answer.body.meta.attempts,
+      pages: answer.pages,
+      chars: answer.chars,
     })
-    return jsonResponse(result, 200, { ...cors, 'X-Request-Id': requestId })
+    return jsonResponse(answer.body, 200, { ...cors, 'X-Request-Id': requestId })
   } catch (error) {
     if (error instanceof AiInvalidError) return fail('AI_INVALID_RESPONSE', 502)
     if (error instanceof AiUnavailableError) {

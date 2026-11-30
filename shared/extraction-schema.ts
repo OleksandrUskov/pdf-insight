@@ -54,3 +54,11 @@ export const extractionSchema = z.object({
 })
 
 export type Extraction = z.infer<typeof extractionSchema>
+
+/** What the model returns when it merges the summaries of the parts of one long document. */
+export const mergedSummarySchema = extractionSchema.pick({
+  summarySentences: true,
+  keyPoints: true,
+})
+
+export type MergedSummary = z.infer<typeof mergedSummarySchema>

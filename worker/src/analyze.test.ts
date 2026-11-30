@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AnalyzeRequest, Simulation } from '../../shared/api'
+import type { AnalyzeRequest, MergeRequest, Simulation } from '../../shared/api'
 import type { Extraction } from '../../shared/extraction-schema'
-import { AiInvalidError, AiUnavailableError, analyzeDocument } from './analyze'
+import { AiInvalidError, AiUnavailableError, analyzeDocument, mergeSummaries } from './analyze'
 import type { Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
 
@@ -148,5 +148,84 @@ describe('analyzeDocument', () => {
     expect(result.meta.attempts).toBe(2)
     expect(gemini.prompts[1]?.parts.at(-1)).toContain('Wartość umowy wynosi 1 zł.')
     expect(result.extraction.summarySentences).toEqual(valid.summarySentences)
+  })
+})
+
+describe('mergeSummaries', () => {
+  const mergeRequest = (simulate?: Simulation): MergeRequest => ({
+    language: 'pl',
+    parts: [
+      {
+        summarySentences: ['Umowa serwisowa zawarta 1 września 2026 r.', 'Opłata: 12 500,00 zł.'],
+        keyPoints: ['Opłata 12 500,00 zł netto'],
+      },
+      {
+        summarySentences: ['Aneks podnosi opłatę do 13 100,00 zł od kwietnia 2027 r.'],
+        keyPoints: ['Nowa opłata 13 100,00 zł'],
+      },
+    ],
+    simulate,
+  })
+  const merged = {
+    summarySentences: [
+      'Umowa serwisowa została zawarta 1 września 2026 r.',
+      'Opłata wynosiła 12 500,00 zł netto.',
+      'Aneks podnosi ją do 13 100,00 zł od kwietnia 2027 r.',
+    ],
+    keyPoints: ['Umowa serwisowa', 'Opłata 13 100,00 zł od kwietnia 2027 r.', 'Zawarta 1 września'],
+  }
+
+  it('returns one summary of the whole document', async () => {
+    const gemini = fakeModel('gemini', [json(merged)])
+
+    const result = await mergeSummaries(mergeRequest(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.merged).toEqual(merged)
+    expect(result.meta).toMatchObject({ provider: 'gemini', attempts: 1 })
+  })
+
+  it('asks for the merged summary in the schema of a summary, not of an extraction', async () => {
+    const gemini = fakeModel('gemini', [json(merged)])
+
+    await mergeSummaries(mergeRequest(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(Object.keys(gemini.prompts[0]?.responseSchema.properties ?? {})).toEqual([
+      'summarySentences',
+      'keyPoints',
+    ])
+  })
+
+  it('sends back a merged summary that names an amount no part states', async () => {
+    const invented = {
+      ...merged,
+      summarySentences: [...merged.summarySentences.slice(0, 2), 'Łączna wartość to 99 000 zł.'],
+    }
+    const gemini = fakeModel('gemini', [json(invented), json(merged)])
+
+    const result = await mergeSummaries(mergeRequest(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.attempts).toBe(2)
+    expect(gemini.prompts[1]?.parts.at(-1)).toContain('the parts do not contain')
+    expect(result.merged).toEqual(merged)
+  })
+
+  it('applies the diagnostics faults to the merge as well', async () => {
+    const gemini = fakeModel('gemini', [json(merged), json(merged)])
+
+    await expect(
+      mergeSummaries(mergeRequest('invalid-twice'), {
+        primary: gemini.provider,
+        fallback: fakeModel('workers-ai', []).provider,
+      }),
+    ).rejects.toBeInstanceOf(AiInvalidError)
   })
 })
