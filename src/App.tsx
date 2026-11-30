@@ -16,8 +16,16 @@ function statusText(state: AnalysisState): string {
       return state.pageCount === null
         ? `Otwieranie pliku ${state.fileName}…`
         : `Odczytywanie pliku ${state.fileName}: strona ${String(state.pagesRead)} z ${String(state.pageCount)}…`
-    case 'analyzing':
-      return `Analiza AI dokumentu ${state.document.fileName}… Zwykle trwa od 5 do 20 sekund.`
+    case 'analyzing': {
+      const { progress, document } = state
+      if (!progress) {
+        return `Analiza AI dokumentu ${document.fileName}… Zwykle trwa od 5 do 20 sekund.`
+      }
+      const total = String(progress.total)
+      return progress.merging
+        ? `Łączenie wyników ${total} części dokumentu ${document.fileName}…`
+        : `Analiza AI długiego dokumentu ${document.fileName} w ${total} częściach: gotowe ${String(progress.done)} z ${total}…`
+    }
     case 'done':
       return state.savedAt === null
         ? `Gotowe: przeanalizowano dokument ${state.result.document.fileName}.`

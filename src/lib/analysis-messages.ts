@@ -1,6 +1,8 @@
+import { MAX_DOCUMENT_CHARS } from '../../shared/api'
 import type { ApiProblem } from '../api/analyze-document'
+import { formatNumber } from './format'
 
-export type AnalysisProblem = ApiProblem | 'RESULT_INVALID' | 'DOCUMENT_TOO_LONG'
+export type AnalysisProblem = ApiProblem | 'RESULT_INVALID'
 
 interface ProblemMessage {
   message: string
@@ -45,7 +47,7 @@ export function analysisProblemMessage(problem: AnalysisProblem): ProblemMessage
     case 'PAYLOAD_TOO_LARGE':
     case 'DOCUMENT_TOO_LONG':
       return {
-        message: 'Ten dokument jest zbyt długi do analizy (limit to 150 000 znaków tekstu).',
+        message: `Ten dokument jest zbyt długi do analizy (limit to ${formatNumber(MAX_DOCUMENT_CHARS)} znaków tekstu).`,
         canRetry: false,
       }
     case 'NO_API_URL':
