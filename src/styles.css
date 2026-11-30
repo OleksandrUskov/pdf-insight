@@ -78,6 +78,9 @@ h3 {
 
 .page__main {
   display: grid;
+  /* minmax(0, 1fr), not 1fr: a grid column would otherwise grow to its widest child (a long JSON
+     line, a wide table) and push the whole page sideways on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space);
 }
 
