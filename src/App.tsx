@@ -42,7 +42,7 @@ function EmptyState() {
 
 export function App() {
   const history = useHistory()
-  const { state, analyzeFile, retry, reportTooManyFiles, showSaved } = useDocumentAnalysis({
+  const { state, analyzeFile, analyzeAgain, reportTooManyFiles, showSaved } = useDocumentAnalysis({
     onResult: history.add,
   })
   const busy = state.step === 'reading' || state.step === 'analyzing'
@@ -78,7 +78,7 @@ export function App() {
                 type="button"
                 className="button"
                 onClick={() => {
-                  retry()
+                  analyzeAgain()
                 }}
               >
                 Spróbuj ponownie

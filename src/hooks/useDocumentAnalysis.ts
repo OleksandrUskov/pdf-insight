@@ -24,8 +24,17 @@ export type AnalysisState =
       document: ExtractedDocument | null
       savedAt: string | null
     }
-  /** `document` is kept when reading worked and only the analysis failed, so it can be retried. */
-  | { step: 'error'; message: string; document: ExtractedDocument | null; canRetry: boolean }
+  /**
+   * `document` is kept when reading worked and only the analysis failed, so it can be retried.
+   * `problem` is the machine-readable cause, shown by the diagnostics panel.
+   */
+  | {
+      step: 'error'
+      problem: ReadProblem | AnalysisProblem
+      message: string
+      document: ExtractedDocument | null
+      canRetry: boolean
+    }
 
 /** A fault the diagnostics panel injects: on the server (Simulation) or in the browser (ClientFault). */
 export type Fault = Simulation | ClientFault
@@ -39,6 +48,7 @@ async function loadExtractor() {
 function readError(problem: ReadProblem, file?: File): AnalysisState {
   return {
     step: 'error',
+    problem,
     message: readProblemMessage(problem, file),
     document: null,
     canRetry: false,
@@ -46,7 +56,7 @@ function readError(problem: ReadProblem, file?: File): AnalysisState {
 }
 
 function analysisError(problem: AnalysisProblem, document: ExtractedDocument): AnalysisState {
-  return { step: 'error', document, ...analysisProblemMessage(problem) }
+  return { step: 'error', problem, document, ...analysisProblemMessage(problem) }
 }
 
 function toRequest(document: ExtractedDocument, simulate?: Simulation): AnalyzeRequest {
@@ -148,13 +158,18 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
     [analyze],
   )
 
-  /** Runs the analysis again on the document already read, without reading the PDF again. */
-  const retry = useCallback(
+  /** The document read in this visit, which can be analysed again; a saved result has none. */
+  const readDocument = state.step === 'done' || state.step === 'error' ? state.document : null
+
+  /**
+   * Runs the analysis again on the document already read, without reading the PDF again: the
+   * retry after an error, and every run of the diagnostics panel, with its fault.
+   */
+  const analyzeAgain = useCallback(
     (fault?: Fault) => {
-      if (state.step !== 'error' || !state.document) return
-      void analyze(state.document, ++currentRun.current, fault)
+      if (readDocument) void analyze(readDocument, ++currentRun.current, fault)
     },
-    [analyze, state],
+    [analyze, readDocument],
   )
 
   const reportTooManyFiles = useCallback(() => {
@@ -168,5 +183,12 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
     setState({ step: 'done', result: entry.analysis, document: null, savedAt: entry.savedAt })
   }, [])
 
-  return { state, analyzeFile, retry, reportTooManyFiles, showSaved }
+  return {
+    state,
+    canAnalyzeAgain: readDocument !== null,
+    analyzeFile,
+    analyzeAgain,
+    reportTooManyFiles,
+    showSaved,
+  }
 }
