@@ -1,5 +1,6 @@
+import { useId, useState, type ReactNode } from 'react'
 import type { Analysis } from '../../shared/analysis-schema'
-import { countOf, PAGE_FORMS } from '../lib/format'
+import { ATTEMPT_FORMS, countOf, listInPolish, PAGE_FORMS } from '../lib/format'
 import {
   documentTypeLabel,
   fallbackReasonText,
@@ -8,11 +9,15 @@ import {
   languageName,
 } from '../lib/display'
 
+/** A longer table shows this many rows and a button for the rest; the JSON has every row. */
+export const VISIBLE_ROWS = 10
+
 function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   const notes: string[] = []
-  if (meta.injectionPages.length > 0) {
+  const pages = meta.injectionPages.map(String)
+  if (pages.length > 0) {
     notes.push(
-      `Na stronie ${meta.injectionPages.join(', ')} wykryto tekst skierowany do systemów AI. Potraktowano go jak treść dokumentu, a zawartych w nim poleceń nie wykonano.`,
+      `${pages.length === 1 ? 'Na stronie' : 'Na stronach'} ${listInPolish(pages)} wykryto tekst skierowany do systemów AI. Potraktowano go jak treść dokumentu, a zawartych w nim poleceń nie wykonano.`,
     )
   }
   const quote = (items: typeof meta.dropped) => items.map((item) => `„${item.value}”`).join(', ')
@@ -39,8 +44,59 @@ function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   )
 }
 
-function PageCell({ page }: { page: number | null | undefined }) {
-  return <td>{page ? `str. ${String(page)}` : '—'}</td>
+/** The words an item was read from and their page: what a reader checks it against. */
+function SourceCell({ source, page }: { source?: string; page?: number | null }) {
+  if (!source && !page) return <td>—</td>
+  return (
+    <td>
+      {source && <span className="source__quote">„{source}”</span>}
+      {page ? <span className="source__page">str. {page}</span> : null}
+    </td>
+  )
+}
+
+function ResultTable({
+  columns,
+  rows,
+}: {
+  columns: readonly string[]
+  rows: readonly ReactNode[]
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const bodyId = useId()
+  const long = rows.length > VISIBLE_ROWS
+
+  return (
+    <>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} scope="col">
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody id={bodyId}>{long && !showAll ? rows.slice(0, VISIBLE_ROWS) : rows}</tbody>
+        </table>
+      </div>
+      {long && (
+        <button
+          type="button"
+          className="button button--quiet table-toggle"
+          aria-expanded={showAll}
+          aria-controls={bodyId}
+          onClick={() => {
+            setShowAll((all) => !all)
+          }}
+        >
+          {showAll ? 'Pokaż mniej' : `Pokaż wszystkie (${String(rows.length)})`}
+        </button>
+      )}
+    </>
+  )
 }
 
 /** The analysis as a reader sees it. All values are rendered as text by React, never as HTML. */
@@ -118,26 +174,16 @@ export function ResultView({ result }: { result: Analysis }) {
       <section className="card" aria-labelledby="amounts-title">
         <h2 id="amounts-title">Kwoty</h2>
         {result.amounts.length > 0 ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Kwota</th>
-                  <th scope="col">Czego dotyczy</th>
-                  <th scope="col">Źródło</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.amounts.map((amount) => (
-                  <tr key={`${String(amount.value)}-${amount.currency}-${amount.context}`}>
-                    <td className="nowrap">{formatMoney(amount.value, amount.currency)}</td>
-                    <td>{amount.context}</td>
-                    <PageCell page={amount.page} />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            columns={['Kwota', 'Czego dotyczy', 'Źródło']}
+            rows={result.amounts.map((amount) => (
+              <tr key={`${String(amount.value)}-${amount.currency}-${amount.context}`}>
+                <td className="nowrap">{formatMoney(amount.value, amount.currency)}</td>
+                <td>{amount.context}</td>
+                <SourceCell source={amount.source} page={amount.page} />
+              </tr>
+            ))}
+          />
         ) : (
           <p className="muted">Dokument nie podaje kwot.</p>
         )}
@@ -146,26 +192,16 @@ export function ResultView({ result }: { result: Analysis }) {
       <section className="card" aria-labelledby="dates-title">
         <h2 id="dates-title">Daty</h2>
         {result.dates.length > 0 ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Data</th>
-                  <th scope="col">Czego dotyczy</th>
-                  <th scope="col">Źródło</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.dates.map((item) => (
-                  <tr key={`${item.date}-${item.context}`}>
-                    <td className="nowrap">{formatDate(item.date, item.precision)}</td>
-                    <td>{item.context}</td>
-                    <PageCell page={item.page} />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ResultTable
+            columns={['Data', 'Czego dotyczy', 'Źródło']}
+            rows={result.dates.map((item) => (
+              <tr key={`${item.date}-${item.context}`}>
+                <td className="nowrap">{formatDate(item.date, item.precision)}</td>
+                <td>{item.context}</td>
+                <SourceCell source={item.source} page={item.page} />
+              </tr>
+            ))}
+          />
         ) : (
           <p className="muted">Dokument nie podaje dat.</p>
         )}
@@ -184,8 +220,7 @@ export function ResultView({ result }: { result: Analysis }) {
 
       {meta && (
         <p className="muted small">
-          Analiza: {meta.model},{' '}
-          {meta.attempts === 1 ? '1 próba' : `${String(meta.attempts)} próby`},{' '}
+          Analiza: {meta.model}, {countOf(meta.attempts, ATTEMPT_FORMS)},{' '}
           {(meta.durationMs / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s.
           {meta.parts && ` Długi dokument: przeanalizowano go w ${String(meta.parts)} częściach.`}
           {meta.fallbackReason &&

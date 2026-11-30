@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, formatMegabytes, PAGE_FORMS } from './format'
+import { countOf, formatMegabytes, listInPolish, PAGE_FORMS } from './format'
 
 describe('countOf', () => {
   it.each([
@@ -16,5 +16,16 @@ describe('countOf', () => {
 describe('formatMegabytes', () => {
   it('uses a decimal comma', () => {
     expect(formatMegabytes(10.5 * 1024 * 1024)).toBe('10,5 MB')
+  })
+})
+
+describe('listInPolish', () => {
+  it.each([
+    [[], ''],
+    [['4'], '4'],
+    [['4', '7'], '4 i 7'],
+    [['4', '7', '9'], '4, 7 i 9'],
+  ])('writes %j as "%s"', (items, expected) => {
+    expect(listInPolish(items)).toBe(expected)
   })
 })
