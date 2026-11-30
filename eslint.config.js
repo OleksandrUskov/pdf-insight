@@ -31,9 +31,18 @@ export default defineConfig([
       // The brief forbids both; make them errors, not warnings.
       'no-console': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
-      // A name says what it holds; see lint/one-letter-names.js for the one idiom allowed.
-      'no-restricted-syntax': ['error', ...oneLetterNames],
     },
+  },
+  {
+    // The project's own JavaScript: the ESLint and commitlint configs and the names rule.
+    files: ['**/*.{js,mjs,cjs}'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // A name says what it holds, in every file; lint/one-letter-names.js says what is allowed.
+    files: ['**/*.{ts,tsx,js,mjs,cjs}'],
+    rules: { 'no-restricted-syntax': ['error', ...oneLetterNames] },
   },
   {
     // The Worker is a server: one structured log line per request is its observability.
