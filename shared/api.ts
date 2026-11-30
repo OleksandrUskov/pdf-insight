@@ -108,6 +108,8 @@ export const analysisMetaSchema = z.object({
   repairs: z.array(z.string()),
   durationMs: z.number(),
   promptVersion: z.string(),
+  /** Why the first answer was sent back, by kind ("money", "language"); absent when it was not. */
+  retryReasons: z.array(z.string().max(40)).max(10).optional(),
 })
 
 export type AnalysisMeta = z.infer<typeof analysisMetaSchema>

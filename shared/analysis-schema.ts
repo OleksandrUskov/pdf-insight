@@ -47,6 +47,8 @@ export const resultMetaSchema = z.object({
   repairs: z.array(z.string()),
   durationMs: z.number(),
   promptVersion: z.string(),
+  /** Why the model's first answer was sent back, by kind ("money", "language"); absent if not. */
+  retryReasons: z.array(z.string().max(40)).max(10).optional(),
   pagesWithoutText: z.array(z.number().int().positive()),
   /** Scanned pages whose text was read by OCR (F-10); absent in results saved before it. */
   ocrPages: z.array(z.number().int().positive()).optional(),
