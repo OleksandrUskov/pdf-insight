@@ -346,16 +346,12 @@ th {
   white-space: nowrap;
 }
 
-/* The words an amount or a date was read from, then its page. */
-.source__quote,
-.source__page {
+/* Under what an amount or a date is about: the words it was read from, then its page. */
+.source {
   display: block;
-}
-
-.source__page {
+  margin-top: 0.125rem;
   font-size: 0.875rem;
   color: var(--color-muted);
-  white-space: nowrap;
 }
 
 .table-toggle {

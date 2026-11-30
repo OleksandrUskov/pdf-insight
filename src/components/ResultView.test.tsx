@@ -34,7 +34,7 @@ const amountsTable = () =>
 const bodyRows = () => amountsTable().getAllByRole('row').slice(1)
 
 describe('ResultView', () => {
-  it('shows the words each amount and date was read from, with their page', () => {
+  it('shows under each amount and date the words it was read from, and their page', () => {
     render(
       <ResultView
         result={{
@@ -54,9 +54,17 @@ describe('ResultView', () => {
       />,
     )
 
-    expect(screen.getByText('„12 500,00 zł netto”')).toBeInTheDocument()
-    expect(screen.getByText('str. 3')).toBeInTheDocument()
-    expect(screen.getByText('„1 października”')).toBeInTheDocument()
+    const amount = screen.getByText('„12 500,00 zł netto” · str. 3')
+    expect(amount.closest('td')).toHaveTextContent(/^wynagrodzenie/)
+    expect(screen.getByText('„1 października”').closest('td')).toHaveTextContent(
+      /^termin płatności/,
+    )
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Kwota',
+      'Czego dotyczy',
+      'Data',
+      'Czego dotyczy',
+    ])
   })
 
   it(`shows ${String(VISIBLE_ROWS)} rows of a longer table, and the rest on request`, async () => {

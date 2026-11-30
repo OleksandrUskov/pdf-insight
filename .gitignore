@@ -6,6 +6,7 @@ dist/
 dist-ssr/
 coverage/
 *.tsbuildinfo
+e2e/out/
 
 # Environment files hold real values and are never committed.
 # Only the *.example templates live in the repository.

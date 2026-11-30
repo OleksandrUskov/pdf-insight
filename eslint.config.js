@@ -41,6 +41,12 @@ export default defineConfig([
       'no-console': ['error', { allow: ['info', 'error'] }],
     },
   },
+  {
+    // A command-line script: what it prints is its report.
+    files: ['e2e/**/*.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'no-console': 'off' },
+  },
   // Turns off formatting rules that would fight with Prettier. Must stay last.
   prettier,
 ])
