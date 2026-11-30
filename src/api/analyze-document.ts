@@ -8,8 +8,8 @@ import {
 
 /** The only code that talks to the backend. The address comes from VITE_API_URL at build time. */
 
-/** Longer than the Worker's own 27-second deadline, so the Worker's answer always arrives first. */
-const REQUEST_TIMEOUT_MS = 35_000
+/** Longer than the Worker's own 50-second deadline, so the Worker's answer always arrives first. */
+const REQUEST_TIMEOUT_MS = 60_000
 
 /** Faults the diagnostics panel can trigger without the server: what a lost connection looks like. */
 export const CLIENT_FAULTS = ['network-error', 'timeout'] as const
