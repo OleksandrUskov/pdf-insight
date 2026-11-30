@@ -91,19 +91,35 @@ export function parseAmount(quote: string): ParsedAmount | null {
     : null
 }
 
+/** How two amounts are compared: the value in cents and the currency code, as in "1250000|PLN". */
+export function moneyKey(value: number, currency: string): string {
+  return `${String(toCents(value))}|${currency}`
+}
+
 /**
- * Every amount in a text that has a currency next to it, as "cents|CODE" keys. Used to check that
- * a figure the model wrote in the summary is a figure the document states.
+ * Every amount in a text that has a currency next to it, by its moneyKey, with the words the text
+ * first writes it in. The model sometimes quotes an amount in a form of its own; the amount is
+ * still the document's if its key is here, and these are the document's words for it.
  */
-export function moneyMentions(text: string): Set<string> {
+export function amountMentions(text: string): Map<string, string> {
   const pattern = new RegExp(
     String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d])`,
     'giu',
   )
-  const found = new Set<string>()
-  for (const match of collapseSpaces(text).matchAll(pattern)) {
-    const parsed = parseAmount(match[0])
-    if (parsed?.currency) found.add(`${String(toCents(parsed.value))}|${parsed.currency}`)
+  const found = new Map<string, string>()
+  for (const [phrase] of collapseSpaces(text).matchAll(pattern)) {
+    const parsed = parseAmount(phrase)
+    if (!parsed?.currency) continue
+    const key = moneyKey(parsed.value, parsed.currency)
+    if (!found.has(key)) found.set(key, phrase)
   }
   return found
+}
+
+/**
+ * The moneyKey of every amount in a text. Used to check that a figure the model wrote in the
+ * summary is a figure the document states.
+ */
+export function moneyMentions(text: string): Set<string> {
+  return new Set(amountMentions(text).keys())
 }

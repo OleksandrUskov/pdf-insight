@@ -1,8 +1,15 @@
 import type { AnalyzeResponse } from '../../../shared/api'
 import { validateAnalysis, type Analysis, type ResultMeta } from '../../../shared/analysis-schema'
-import { monthFirstReading, parseDate } from '../../../shared/dates'
+import { dayMentions, monthFirstReading, parseDate } from '../../../shared/dates'
 import { findInjectionLines, withoutInjectionLines } from '../../../shared/injection'
-import { moneyMentions, normalizeCurrency, parseAmount, toCents } from '../../../shared/money'
+import {
+  amountMentions,
+  moneyKey,
+  moneyMentions,
+  normalizeCurrency,
+  parseAmount,
+  toCents,
+} from '../../../shared/money'
 import { fold, squash } from '../../../shared/text'
 import type { ExtractedDocument } from '../pdf/extract-text'
 
@@ -25,6 +32,7 @@ export class ResultError extends Error {
 }
 
 type Dropped = ResultMeta['dropped'][number]
+type ExtractedAmount = AnalyzeResponse['extraction']['amounts'][number]
 
 const isWordCharacter = (char: string | undefined) =>
   char !== undefined && /[\p{L}\p{N}]/u.test(char)
@@ -108,7 +116,8 @@ export function buildResult(
   const foldedText = fold(trustedText)
   const textWords = wordsOf(trustedText)
   const textWordSet = new Set(textWords)
-  const documentMoney = moneyMentions(trustedText)
+  const documentAmounts = amountMentions(trustedText)
+  const documentDays = dayMentions(trustedText)
   const dropped: Dropped[] = []
   const drop = (field: string, value: string, reason: string) => {
     dropped.push({ field, value, reason })
@@ -118,8 +127,37 @@ export function buildResult(
   const pageOf = (page: number | null) =>
     page !== null && Number.isInteger(page) && page >= 1 ? page : null
 
+  /** The first page whose text holds the words: for words the app found, not the model. */
+  const pageWith = (words: string) =>
+    document.pages.find((page) => quoteFound(words, fold(page.text)))?.pageNumber ?? null
+
+  /**
+   * The document's own words for an amount the model quoted in a form of its own ("12 500 zł" for
+   * "12 500,00 zł"): the same value in the same currency, read from the quote or from the model.
+   */
+  const amountInOtherWords = (amount: ExtractedAmount) => {
+    const quoted = parseAmount(amount.source)
+    const currency = normalizeCurrency(amount.currency)
+    const keys = [
+      quoted?.currency ? moneyKey(quoted.value, quoted.currency) : null,
+      currency ? moneyKey(amount.value, currency) : null,
+    ]
+    return keys.map((key) => (key ? documentAmounts.get(key) : undefined)).find(Boolean) ?? null
+  }
+
+  /**
+   * The document's own words for a date the model quoted in a form of its own ("03.06.2024" for
+   * "3 czerwca 2024 r."): the same day, as the model read it or as its quote reads.
+   */
+  const dateInOtherWords = (iso: string | null, quote: string) => {
+    const days = [iso, parseDate(quote)?.iso]
+    return days.map((day) => (day ? documentDays.get(day) : undefined)).find(Boolean) ?? null
+  }
+
   const amounts = extraction.amounts.flatMap((amount) => {
-    if (!quoteFound(amount.source, foldedText)) {
+    const quoted = quoteFound(amount.source, foldedText)
+    const source = quoted ? amount.source.trim() : amountInOtherWords(amount)
+    if (!source) {
       drop('amounts', amount.source, 'not found in the document')
       return []
     }
@@ -127,7 +165,7 @@ export function buildResult(
       drop('amounts', amount.source, 'no description')
       return []
     }
-    const parsed = parseAmount(amount.source)
+    const parsed = parseAmount(source)
     const currency = parsed?.currency ?? normalizeCurrency(amount.currency)
     if (!currency) {
       drop('amounts', amount.source, 'no ISO 4217 currency')
@@ -138,14 +176,16 @@ export function buildResult(
         value: parsed?.value ?? amount.value,
         currency,
         context: amount.context.trim(),
-        source: amount.source.trim(),
-        page: pageOf(amount.page),
+        source,
+        page: quoted ? pageOf(amount.page) : pageWith(source),
       },
     ]
   })
 
   const dates = extraction.dates.flatMap((item) => {
-    if (!quoteFound(item.source, foldedText)) {
+    const quoted = quoteFound(item.source, foldedText)
+    const source = quoted ? item.source.trim() : dateInOtherWords(item.date, item.source)
+    if (!source) {
       drop('dates', item.source, 'not found in the document')
       return []
     }
@@ -153,12 +193,12 @@ export function buildResult(
       drop('dates', item.source, 'no description')
       return []
     }
-    const parsed = parseDate(item.source)
+    const parsed = parseDate(source)
     // A date written in a way the parser does not know keeps the model's reading, if that is a
     // real day; a numeric date the model read month first keeps that reading too.
     const modelDate = parseDate(item.date)?.iso === item.date ? item.date : null
     const iso = parsed
-      ? monthFirstReading(item.source) === modelDate && modelDate
+      ? monthFirstReading(source) === modelDate && modelDate
         ? modelDate
         : parsed.iso
       : modelDate
@@ -172,8 +212,8 @@ export function buildResult(
         date: iso,
         context: item.context.trim(),
         ...(precision === 'day' ? {} : { precision }),
-        source: item.source.trim(),
-        page: pageOf(item.page),
+        source,
+        page: quoted ? pageOf(item.page) : pageWith(source),
       },
     ]
   })
@@ -185,10 +225,12 @@ export function buildResult(
       return false
     })
 
-  const documentDate =
-    extraction.documentDateSource && quoteFound(extraction.documentDateSource, foldedText)
-      ? parseDate(extraction.documentDateSource)
-      : null
+  const dateSource = extraction.documentDateSource
+  const documentDateWords =
+    dateSource && quoteFound(dateSource, foldedText)
+      ? dateSource
+      : dateSource && dateInOtherWords(extraction.documentDate, dateSource)
+  const documentDate = documentDateWords ? parseDate(documentDateWords) : null
 
   const result = {
     document: {
@@ -242,7 +284,7 @@ export function buildResult(
       ].sort((a, b) => a - b),
       dropped,
       unverifiedSentences: [...extraction.summarySentences, ...extraction.keyPoints].filter(
-        (sentence) => [...moneyMentions(sentence)].some((money) => !documentMoney.has(money)),
+        (sentence) => [...moneyMentions(sentence)].some((money) => !documentAmounts.has(money)),
       ),
       ...(parts > 1 ? { parts } : {}),
     },

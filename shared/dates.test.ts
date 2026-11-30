@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invalidDateWords, monthFirstReading, parseDate } from './dates'
+import { dayMentions, invalidDateWords, monthFirstReading, parseDate } from './dates'
 
 describe('parseDate', () => {
   it.each([
@@ -67,5 +67,27 @@ describe('English and numeric dates', () => {
     expect(monthFirstReading('03/12/2026')).toBe('2026-03-12')
     expect(monthFirstReading('25/12/2026')).toBeNull()
     expect(monthFirstReading('12 marca 2026')).toBeNull()
+  })
+})
+
+describe('dayMentions', () => {
+  it('finds each day a text names, in words or in numbers, with the words it first uses', () => {
+    const days = dayMentions(
+      'umowy nr 9/2024 z dnia 3 czerwca 2024 r., rozwiązanej; signed on March 12, 2026; ' +
+        'płatne do 15.07.2026, start 2026-09-01, zawarta 12.03.2026',
+    )
+
+    expect(Object.fromEntries(days)).toEqual({
+      '2024-06-03': '3 czerwca 2024 r.',
+      '2026-03-12': 'March 12, 2026',
+      '2026-07-15': '15.07.2026',
+      '2026-09-01': '2026-09-01',
+    })
+  })
+
+  it('skips what is not one real calendar day', () => {
+    const text = '12 stron 2026, 3 kwartał 2026, kwiecień 2026, 31.02.2026, 31 marsz 2028'
+
+    expect(dayMentions(text).size).toBe(0)
   })
 })

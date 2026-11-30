@@ -227,3 +227,106 @@ describe('personFound', () => {
     expect(personFound('Jan Kowalski', ['jan', 'kowalczyk'])).toBe(false)
   })
 })
+
+describe('buildResult, a value the model quoted in words of its own', () => {
+  const contract = `Nowy system zastąpi system wdrożony na podstawie umowy nr 9/2024
+z dnia 3 czerwca 2024 r. Wynagrodzenie wynosi 12 500,00 zł netto.`
+  const twoPages: ExtractedDocument = {
+    fileName: 'umowa-ramowa.pdf',
+    pageCount: 2,
+    pages: [
+      { pageNumber: 1, text: 'UMOWA RAMOWA NR 14/2026', source: 'text' },
+      { pageNumber: 2, text: contract, source: 'text' },
+    ],
+    smallText: [],
+  }
+  const build = (changes: Partial<Extraction>) =>
+    buildResult(
+      { ...response, extraction: { ...extraction, ...changes } },
+      twoPages,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+  const earlierContract = { context: 'poprzednia umowa', page: 1 }
+
+  it('keeps a date the document writes in other words, with the document’s words and page', () => {
+    const built = build({
+      dates: [{ ...earlierContract, source: '03.06.2024', date: '2024-06-03' }],
+    })
+
+    expect(built.dates).toEqual([
+      { date: '2024-06-03', context: 'poprzednia umowa', source: '3 czerwca 2024 r.', page: 2 },
+    ])
+    expect(built.meta?.dropped.filter((item) => item.field === 'dates')).toEqual([])
+  })
+
+  it('finds the day by the model’s reading when its quote cannot be read', () => {
+    const built = build({
+      dates: [{ ...earlierContract, source: '3.VI.2024', date: '2024-06-03' }],
+    })
+
+    expect(built.dates[0]?.source).toBe('3 czerwca 2024 r.')
+  })
+
+  it('finds the day by the quote when the model read it the other way round', () => {
+    const built = build({
+      dates: [{ ...earlierContract, source: '03.06.2024', date: '2024-03-06' }],
+    })
+
+    expect(built.dates[0]).toMatchObject({ date: '2024-06-03', source: '3 czerwca 2024 r.' })
+  })
+
+  it('keeps an amount the document writes in other words, and the document date too', () => {
+    const built = build({
+      documentDate: '2024-06-03',
+      documentDateSource: '03.06.2024',
+      amounts: [
+        { source: '12 500 zł', page: 1, value: 12500, currency: 'PLN', context: 'wynagrodzenie' },
+      ],
+    })
+
+    expect(built.amounts).toEqual([
+      {
+        value: 12500,
+        currency: 'PLN',
+        context: 'wynagrodzenie',
+        source: '12 500,00 zł',
+        page: 2,
+      },
+    ])
+    expect(built.document.date).toBe('2024-06-03')
+  })
+
+  it('finds an amount by the model’s value when its quote cannot be read', () => {
+    const built = build({
+      amounts: [
+        {
+          source: 'dwanaście tysięcy pięćset złotych',
+          page: 2,
+          value: 12500,
+          currency: 'PLN',
+          context: 'wynagrodzenie',
+        },
+      ],
+    })
+
+    expect(built.amounts[0]?.source).toBe('12 500,00 zł')
+  })
+
+  it('still drops a date or an amount the document does not state, in the model’s words', () => {
+    const built = build({
+      dates: [{ ...earlierContract, source: '04.06.2024', date: '2024-06-04' }],
+      amounts: [
+        { source: '12 600 zł', page: 2, value: 12600, currency: 'PLN', context: 'inna kwota' },
+      ],
+    })
+
+    expect(built.dates).toEqual([])
+    expect(built.amounts).toEqual([])
+    expect(built.meta?.dropped).toEqual(
+      expect.arrayContaining([
+        { field: 'dates', value: '04.06.2024', reason: 'not found in the document' },
+        { field: 'amounts', value: '12 600 zł', reason: 'not found in the document' },
+      ]),
+    )
+  })
+})

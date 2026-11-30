@@ -1,4 +1,4 @@
-import { fold } from './text'
+import { collapseSpaces, fold } from './text'
 
 /**
  * Reading dates the way Polish documents write them: "12.03.2026" (day first, never month
@@ -144,6 +144,32 @@ export function parseDate(phrase: string): ParsedDate | null {
   if (match && month) return { iso: `${String(match[2])}-${pad(month)}-01`, precision: 'month' }
 
   return null
+}
+
+/** The ways a text writes one calendar day, in the forms parseDate reads. */
+const DAY_PHRASES = [
+  /\d{4}-\d{2}-\d{2}/gu,
+  /(?<!\d)\d{1,2}[./-]\d{1,2}[./-]\d{4}(?!\d)/gu,
+  /(?<!\d)\d{1,2}(?:st|nd|rd|th)?\s\p{L}+\.?\s\d{4}(?:\sr\.)?/gu,
+  /\p{L}+\.?\s\d{1,2}(?:st|nd|rd|th)?,?\s\d{4}/gu,
+]
+
+/**
+ * Every calendar day a text names, with the words it first names it in. The model sometimes
+ * quotes a date in a form of its own, "03.06.2024" where the document says "3 czerwca 2024 r.":
+ * the day is still the document's, and these are its words.
+ */
+export function dayMentions(text: string): Map<string, string> {
+  const flatText = collapseSpaces(text)
+  const mentions = DAY_PHRASES.flatMap((pattern) => [...flatText.matchAll(pattern)]).sort(
+    (first, second) => first.index - second.index,
+  )
+  const days = new Map<string, string>()
+  for (const [phrase] of mentions) {
+    const parsed = parseDate(phrase)
+    if (parsed?.precision === 'day' && !days.has(parsed.iso)) days.set(parsed.iso, phrase)
+  }
+  return days
 }
 
 /** The languages whose month names this module knows; other languages are not checked. */
