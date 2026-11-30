@@ -221,6 +221,43 @@ describe('analyzeDocument', () => {
   })
 })
 
+describe('dates in the summary', () => {
+  it('sends back a summary with a misspelled month, and accepts the corrected one', async () => {
+    const misspelled = {
+      ...valid,
+      summarySentences: [...valid.summarySentences.slice(0, 2), 'Umowa trwa do 31 marsz 2028 r.'],
+    }
+    const gemini = fakeModel('gemini', [json(misspelled), json(valid)])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.attempts).toBe(2)
+    expect(gemini.prompts[1]?.parts.at(-1)).toContain('no valid month name: "31 marsz 2028"')
+  })
+
+  it('does not check month names in a language it does not know', async () => {
+    const german = {
+      ...valid,
+      language: 'de',
+      summarySentences: [
+        ...valid.summarySentences.slice(0, 2),
+        'Der Vertrag gilt bis 31 März 2028.',
+      ],
+    }
+    const gemini = fakeModel('gemini', [json(german)])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.attempts).toBe(1)
+  })
+})
+
 describe('mergeSummaries', () => {
   const mergeRequest = (simulate?: Simulation): MergeRequest => ({
     language: 'pl',

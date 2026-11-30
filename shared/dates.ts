@@ -112,3 +112,32 @@ export function parseDate(phrase: string): ParsedDate | null {
 
   return null
 }
+
+/** The languages whose month names this module knows; other languages are not checked. */
+export const DATE_WORD_LANGUAGES: ReadonlySet<string> = new Set(['pl', 'en'])
+
+/** Words that stand between a number and a year without being a month: "1 kwartał 2027". */
+const PERIOD_WORDS: ReadonlySet<string> = new Set([
+  'kwartal',
+  'kwartale',
+  'kwartalu',
+  'polrocze',
+  'polroczu',
+  'quarter',
+  'half',
+])
+
+/**
+ * Dates in prose with a word in place of the month that is no month at all, such as "31 marsz
+ * 2028" for "31 marca 2028": a slip of the model that the money check cannot see. Returns each
+ * such phrase as written.
+ */
+export function invalidDateWords(sentence: string): string[] {
+  const phrases = sentence.matchAll(/(?<![\p{L}\p{N}])\d{1,2}\s+(\p{L}+)\s+\d{4}(?![\p{L}\p{N}])/gu)
+  return [...phrases]
+    .filter(([, word]) => {
+      const folded = fold(word ?? '')
+      return monthNumber(folded) === null && !PERIOD_WORDS.has(folded)
+    })
+    .map(([phrase]) => phrase)
+}

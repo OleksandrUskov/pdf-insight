@@ -18,6 +18,7 @@ import {
 } from '../../shared/extraction-schema'
 import type { FallbackReason } from '../../shared/analysis-schema'
 import { withoutInjectionLines } from '../../shared/injection'
+import { DATE_WORD_LANGUAGES, invalidDateWords } from '../../shared/dates'
 import { moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
 import {
@@ -107,20 +108,38 @@ function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Ch
   for (const sentence of ungroundedProse(extraction, documentMoney)) {
     issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
   }
+  issues.push(...misspelledDates(extraction, extraction.language))
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: extraction }
+}
+
+/** Dates in the summary or key points whose month word is no month; only for known languages. */
+function misspelledDates(
+  { summarySentences, keyPoints }: MergedSummary,
+  language: string,
+): string[] {
+  if (!DATE_WORD_LANGUAGES.has(language)) return []
+  return [...summarySentences, ...keyPoints]
+    .flatMap(invalidDateWords)
+    .map(
+      (phrase) => `this date has no valid month name: "${phrase}"; write dates as the input does`,
+    )
 }
 
 /** The merged summary of a long document may name only money that its parts name. */
 function checkMergedSummary(
   value: unknown,
   partsMoney: ReadonlySet<string>,
+  language: string,
 ): Checked<MergedSummary> {
   const parsed = mergedSummarySchema.safeParse(value)
   if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
 
-  const issues = ungroundedProse(parsed.data, partsMoney).map(
-    (sentence) => `this sentence states an amount the parts do not contain: "${sentence}"`,
-  )
+  const issues = [
+    ...ungroundedProse(parsed.data, partsMoney).map(
+      (sentence) => `this sentence states an amount the parts do not contain: "${sentence}"`,
+    ),
+    ...misspelledDates(parsed.data, language),
+  ]
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: parsed.data }
 }
 
@@ -364,7 +383,7 @@ export async function mergeSummaries(
       prompt: buildMergePrompt(request, nonce),
       nonce,
       simulate: request.simulate,
-      check: (answer) => checkMergedSummary(answer, partsMoney),
+      check: (answer) => checkMergedSummary(answer, partsMoney, request.language),
       lastChance: (answer) => mergedSummarySchema.safeParse(answer).data ?? null,
     },
     providers,

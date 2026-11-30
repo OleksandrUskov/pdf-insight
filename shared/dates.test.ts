@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDate } from './dates'
+import { invalidDateWords, parseDate } from './dates'
 
 describe('parseDate', () => {
   it.each([
@@ -27,5 +27,26 @@ describe('parseDate', () => {
 
   it.each(['31.02.2026', '30 lutego 2026', 'brak daty'])('refuses "%s"', (phrase) => {
     expect(parseDate(phrase)).toBeNull()
+  })
+})
+
+describe('invalidDateWords', () => {
+  it('finds a date whose month word is no month', () => {
+    expect(invalidDateWords('Umowa obowiązuje do 31 marsz 2028 r.')).toEqual(['31 marsz 2028'])
+  })
+
+  it('accepts real months in Polish and English, in any case', () => {
+    for (const sentence of [
+      'Umowa obowiązuje do 31 marca 2028 r.',
+      'Od 1 kwietnia 2027 r. opłata rośnie.',
+      'Payment is due by 1 March 2027.',
+      'Raport za LISTOPAD 2026.',
+    ]) {
+      expect(invalidDateWords(sentence)).toEqual([])
+    }
+  })
+
+  it('accepts periods and leaves amounts alone', () => {
+    expect(invalidDateWords('Start w 1 kwartale 2027 r., budżet 12 500,00 zł.')).toEqual([])
   })
 })
