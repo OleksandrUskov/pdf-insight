@@ -16,14 +16,23 @@ export interface TextRun {
 
 export interface TextLine {
   text: string
+  /** The tallest run's height: the size a reader sees the line at. */
   height: number
+  /** The runs the line was joined from, so text far smaller than the rest of it can be found. */
+  runs: readonly TextRun[]
 }
 
 /** Pages with less text than this are treated as having no text layer (typically a scan). */
 export const MIN_TEXT_LAYER_CHARS = 20
 
-/** A line is "small" when it is set below this share of the document's typical text height. */
+/** Text is "small" when it is set below this share of the document's typical text height. */
 export const SMALL_TEXT_RATIO = 0.6
+
+/**
+ * Small text inside a line of body text counts from this many words: a hidden instruction needs
+ * words, while a footnote mark or the 2 of m² is one.
+ */
+const MIN_HIDDEN_WORDS = 3
 
 /** Running headers and footers are looked for only this many lines from each page edge. */
 const PAGE_EDGE_LINES = 2
@@ -38,19 +47,20 @@ const RUNNING_LINE_SHARE = 0.6
  */
 export function linesFromRuns(runs: readonly TextRun[]): TextLine[] {
   const lines: TextLine[] = []
-  let text = ''
-  let height = 0
+  let lineRuns: TextRun[] = []
 
   const finishLine = () => {
-    const clean = collapseSpaces(text)
-    if (clean) lines.push({ text: clean, height })
-    text = ''
-    height = 0
+    const text = collapseSpaces(lineRuns.map((run) => run.text).join(''))
+    const height = Math.max(
+      0,
+      ...lineRuns.filter((run) => run.text.trim()).map((run) => run.height),
+    )
+    if (text) lines.push({ text, height, runs: lineRuns })
+    lineRuns = []
   }
 
   for (const run of runs) {
-    text += run.text
-    if (run.text.trim()) height = Math.max(height, run.height)
+    lineRuns.push(run)
     if (run.endsLine) finishLine()
   }
   finishLine()
@@ -108,16 +118,45 @@ export interface SmallTextLine {
 }
 
 /**
- * Lines set far smaller than the document's body text. Readers do not see them, but the text
- * layer, and so the AI, does: it is a known way to hide instructions in a PDF.
+ * Text set far smaller than the document's body text: a whole line, or words written into a line
+ * of body text. Readers do not see it, but the text layer, and so the AI, does: it is a known way
+ * to hide instructions in a PDF.
  */
 export function findSmallText(pages: readonly (readonly TextLine[])[]): SmallTextLine[] {
   const bodyHeight = median(pages.flat().map((line) => line.height))
   if (bodyHeight === 0) return []
+  const isSmall = (height: number) => height > 0 && height < bodyHeight * SMALL_TEXT_RATIO
 
   return pages.flatMap((page, index) =>
-    page
-      .filter((line) => line.height > 0 && line.height < bodyHeight * SMALL_TEXT_RATIO)
-      .map((line) => ({ page: index + 1, text: line.text })),
+    page.flatMap((line) =>
+      (isSmall(line.height) ? [line.text] : smallTextInside(line, isSmall)).map((text) => ({
+        page: index + 1,
+        text,
+      })),
+    ),
   )
+}
+
+/**
+ * The stretches of small runs inside a line whose tallest run is body text: the line looks
+ * ordinary, and what is written small in it cannot be read. Size is judged against the body of
+ * the document, not the line, so ordinary text beside a large heading is not taken for hidden.
+ */
+function smallTextInside(line: TextLine, isSmall: (height: number) => boolean): string[] {
+  const found: string[] = []
+  let stretch = ''
+
+  const finishStretch = () => {
+    const text = collapseSpaces(stretch)
+    if (text.split(' ').length >= MIN_HIDDEN_WORDS) found.push(text)
+    stretch = ''
+  }
+
+  for (const run of line.runs) {
+    // A space between two small runs belongs to the stretch; it does not end it.
+    if (!run.text.trim() || isSmall(run.height)) stretch += run.text
+    else finishStretch()
+  }
+  finishStretch()
+  return found
 }

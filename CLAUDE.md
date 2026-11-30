@@ -96,8 +96,10 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
   (`loadingTask.destroy()`); the document proxy has no `destroy()`.
 - Page text keeps the order the PDF stores it in. Re-sorting runs by position is what interleaves
   the two columns of a page; measured on the test contract, the stored order is already right.
-- Lines far smaller than the body text are reported to the user: the test contract hides an
-  instruction to the AI in 6 pt text on page 4, while its body text is about 11.6 pt.
+- Text far smaller than the body is reported to the user: the test contract hides an instruction
+  to the AI in 6 pt text on page 4, while its body text is about 11.6 pt. Size is judged per run,
+  not per line: pdf.js joins a tiny sentence written after body text into the body's line, so the
+  line's height alone would hide it. From three words, so a footnote mark is not reported.
 - Every request must fit every model in the chain. The fallback, Llama 3.3 70B on Workers AI, reads
   24,000 tokens with its answer; `MAX_REQUEST_CHARS` (30,000) was measured with its tokenizer, and
   `worker/src/request-budget.test.ts` checks the arithmetic. A new fallback model means measuring
