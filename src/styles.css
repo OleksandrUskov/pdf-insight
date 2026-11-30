@@ -346,6 +346,22 @@ th {
   white-space: nowrap;
 }
 
+/* The words an amount or a date was read from, then its page. */
+.source__quote,
+.source__page {
+  display: block;
+}
+
+.source__page {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.table-toggle {
+  margin-top: 0.75rem;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
