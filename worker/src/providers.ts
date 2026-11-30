@@ -97,26 +97,45 @@ const workersAiOutputSchema = z.union([
   z.object({ response: z.union([z.string(), z.record(z.string(), z.unknown())]) }),
 ])
 
+/**
+ * Workers AI takes two request formats: OpenAI-style models (Gemma, GLM, gpt-oss) want a named
+ * schema and max_completion_tokens; the older text models (Llama under @cf/meta/) want the bare
+ * schema and max_tokens, whose default of 256 would cut the JSON off.
+ */
+function workersAiInput(model: string, prompt: Prompt): Record<string, unknown> {
+  const messages = [
+    { role: 'system', content: prompt.system },
+    { role: 'user', content: prompt.parts.join('\n\n') },
+  ]
+  if (model.startsWith('@cf/meta/')) {
+    return {
+      messages,
+      response_format: { type: 'json_schema', json_schema: EXTRACTION_JSON_SCHEMA },
+      max_tokens: MAX_OUTPUT_TOKENS,
+    }
+  }
+  return {
+    messages,
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'pdf_insight', schema: EXTRACTION_JSON_SCHEMA, strict: true },
+    },
+    chat_template_kwargs: { enable_thinking: false },
+    max_completion_tokens: MAX_OUTPUT_TOKENS,
+  }
+}
+
 /** Cloudflare Workers AI through the AI binding: no key at all, used when Gemini does not answer. */
 export function workersAiProvider(ai: Ai, model: string): ModelProvider {
   return {
     name: 'workers-ai',
     model,
     async generate(prompt, signal) {
+      // The binding's types list only the models known when they were generated; the model name
+      // comes from configuration, so the call is typed loosely and the answer is checked below.
       const run = ai.run(
         model as keyof AiModels,
-        {
-          messages: [
-            { role: 'system', content: prompt.system },
-            { role: 'user', content: prompt.parts.join('\n\n') },
-          ],
-          response_format: {
-            type: 'json_schema',
-            json_schema: { name: 'pdf_insight', schema: EXTRACTION_JSON_SCHEMA, strict: true },
-          },
-          chat_template_kwargs: { enable_thinking: false },
-          max_completion_tokens: MAX_OUTPUT_TOKENS,
-        } as never,
+        workersAiInput(model, prompt) as never,
       ) as Promise<unknown>
 
       const aborted = new Promise<never>((_, reject) => {
