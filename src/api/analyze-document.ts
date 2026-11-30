@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import {
   analyzeResponseSchema,
   apiErrorSchema,
+  MAX_DOCUMENT_CHARS,
   mergeResponseSchema,
   type AnalyzeRequest,
   type AnalyzeResponse,
@@ -25,7 +26,13 @@ export const CLIENT_FAULTS = ['network-error', 'timeout'] as const
 export type ClientFault = (typeof CLIENT_FAULTS)[number]
 
 export type ApiProblem =
-  ApiErrorCode | 'NO_API_URL' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'DOCUMENT_TOO_LONG'
+  | ApiErrorCode
+  | 'NO_API_URL'
+  | 'NETWORK'
+  | 'TIMEOUT'
+  | 'INVALID_RESPONSE'
+  | 'DOCUMENT_TOO_LONG'
+  | 'PAGES_TOO_LONG'
 
 export class ApiError extends Error {
   readonly problem: ApiProblem
@@ -158,7 +165,12 @@ export async function analyzeText(
 ): Promise<{ response: AnalyzeResponse; parts: number }> {
   const { clientFault, onProgress } = options
   const split = splitIntoParts(request.pages)
-  if (!split) throw new ApiError('DOCUMENT_TOO_LONG')
+  if (!split) {
+    // Either the document is over the length limit, or its pages hold so much text that no split
+    // between pages keeps every part within one request: the user is told which.
+    const characters = request.pages.reduce((sum, page) => sum + page.text.length, 0)
+    throw new ApiError(characters > MAX_DOCUMENT_CHARS ? 'DOCUMENT_TOO_LONG' : 'PAGES_TOO_LONG')
+  }
   if (split.length === 1) return { response: await requestAnalysis(request, clientFault), parts: 1 }
 
   const total = split.length

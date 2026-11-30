@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_DOCUMENT_CHARS, PART_CHARS, type AnalyzeRequest } from '../../shared/api'
+import {
+  MAX_DOCUMENT_CHARS,
+  MAX_REQUEST_CHARS,
+  PART_CHARS,
+  type AnalyzeRequest,
+} from '../../shared/api'
 import type { Extraction } from '../../shared/extraction-schema'
 import type { ExtractedDocument } from '../lib/pdf/extract-text'
 import { analyzeText, ApiError, recognizeScans, type PartsProgress } from './analyze-document'
@@ -137,6 +142,14 @@ describe('analyzeText', () => {
 
     await expect(analyzeText(documentOf(...Array<number>(pages).fill(50_000)))).rejects.toEqual(
       new ApiError('DOCUMENT_TOO_LONG'),
+    )
+    expect(worker).not.toHaveBeenCalled()
+  })
+
+  it('says when the pages, not the length, make a document impossible to split', async () => {
+    // 40,000 characters in all, but one page alone is more than one request may carry.
+    await expect(analyzeText(documentOf(MAX_REQUEST_CHARS + 1, 9_999))).rejects.toEqual(
+      new ApiError('PAGES_TOO_LONG'),
     )
     expect(worker).not.toHaveBeenCalled()
   })

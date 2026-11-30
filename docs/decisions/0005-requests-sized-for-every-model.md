@@ -34,8 +34,10 @@ A request carries at most **30,000 characters**: 30,000 / 2.2 + 1,550 + 8,192 = 
 inside 24,000 even for text denser than the contract. Documents up to **25,000 characters** go in
 one request; the test contract does. Longer ones are split:
 
-- at page boundaries, into parts of about equal size: each page goes to the part its middle falls
-  into, so there is never a one-page crumb of a last part;
+- at page boundaries, with the largest part as small as it can be: a binary search over its size,
+  where filling the parts in page order shows whether a size is enough. So there is never a
+  one-page crumb of a last part, and a document is refused only when no split keeps every part
+  within one request;
 - at most six parts, so documents up to 150,000 characters;
 - the parts are analysed at the same time (`part: {index, count}` tells the model which pages it is
   reading), then `/api/merge` writes the summary of the whole document from the parts' summary

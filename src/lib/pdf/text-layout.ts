@@ -1,3 +1,4 @@
+import { MAX_OCR_PAGES } from '../../../shared/api'
 import { collapseSpaces } from '../../../shared/text'
 
 /**
@@ -159,4 +160,52 @@ function smallTextInside(line: TextLine, isSmall: (height: number) => boolean): 
   }
   finishStretch()
   return found
+}
+
+/** A piece of text as pdf.js reports it (its `TextItem`), reduced to what the layout reads. */
+export interface PdfTextItem {
+  str: string
+  height: number
+  /** pdf.js sets it on the item after which the PDF itself breaks the line. */
+  hasEOL: boolean
+}
+
+export interface LaidOutPage {
+  pageNumber: number
+  text: string
+  /** 'none' for a page without a text layer, typically a scan, which OCR may read later. */
+  source: 'text' | 'none'
+}
+
+/**
+ * Everything the app does with the text pdf.js reports, page by page, apart from pdf.js itself:
+ * lines joined where the PDF breaks them, running headers and footers removed, each page marked
+ * as text or as having no text layer, and small text found.
+ */
+export function layOutPages(itemsPerPage: readonly (readonly PdfTextItem[])[]): {
+  pages: LaidOutPage[]
+  smallText: SmallTextLine[]
+} {
+  const lines = removeRunningLines(
+    itemsPerPage.map((items) =>
+      linesFromRuns(
+        items.map((item) => ({ text: item.str, height: item.height, endsLine: item.hasEOL })),
+      ),
+    ),
+  )
+  return {
+    pages: lines.map((pageLines, index) => {
+      const text = pageText(pageLines)
+      return { pageNumber: index + 1, text, source: hasTextLayer(text) ? 'text' : 'none' }
+    }),
+    smallText: findSmallText(lines),
+  }
+}
+
+/**
+ * The pages to draw as images for OCR: those without a text layer, the first MAX_OCR_PAGES of
+ * them, which is also what a visitor may send to OCR in a minute.
+ */
+export function pagesForOcr<Page extends { source: string }>(pages: readonly Page[]): Page[] {
+  return pages.filter((page) => page.source === 'none').slice(0, MAX_OCR_PAGES)
 }
