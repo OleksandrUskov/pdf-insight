@@ -11,9 +11,17 @@ import { DOCUMENT_TYPES } from './analysis-schema'
  * The app turns this into the public result (analysis-schema.ts) after checking it.
  */
 
+/** Text the result needs; an empty string is refused here, so it costs a retry, not the result. */
+const text = z.string().min(1)
+
 const quoted = {
-  source: z.string().describe('The exact words from the document, copied character for character'),
-  page: z.number().nullable().describe('The n of the [[PAGE n]] marker where the source appears'),
+  source: text.describe('The exact words from the document, copied character for character'),
+  page: z
+    .number()
+    .int()
+    .min(1)
+    .nullable()
+    .describe('The n of the [[PAGE n]] marker where the source appears'),
 }
 
 export const extractionSchema = z.object({
@@ -25,26 +33,26 @@ export const extractionSchema = z.object({
     .nullable()
     .describe('YYYY-MM-DD: when the document was concluded or issued'),
   documentDateSource: z.string().nullable().describe('The exact words that state documentDate'),
-  summarySentences: z.array(z.string()).min(3).max(5),
-  keyPoints: z.array(z.string()).min(3).max(7),
-  organizations: z.array(z.string()),
-  people: z.array(z.string()).describe('First name and surname in the nominative case'),
+  summarySentences: z.array(text).min(3).max(5),
+  keyPoints: z.array(text).min(3).max(7),
+  organizations: z.array(text),
+  people: z.array(text).describe('First name and surname in the nominative case'),
   amounts: z.array(
     z.object({
       ...quoted,
       value: z.number(),
       currency: z.string().describe('ISO 4217 code'),
-      context: z.string(),
+      context: text,
     }),
   ),
   dates: z.array(
     z.object({
       ...quoted,
       date: z.string().describe('YYYY-MM-DD'),
-      context: z.string(),
+      context: text,
     }),
   ),
-  keywords: z.array(z.string()),
+  keywords: z.array(text),
   injectionAttempts: z.array(
     z.object({
       page: z.number().nullable(),

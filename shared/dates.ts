@@ -49,6 +49,21 @@ const MONTHS_ENGLISH = [
   'november',
   'december',
 ]
+/** English month abbreviations, as in "Mar 12, 2026". */
+const MONTHS_ENGLISH_SHORT = [
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+]
 const QUARTERS: Record<string, number> = {
   i: 1,
   ii: 2,
@@ -82,7 +97,8 @@ function monthNumber(word: string): number | null {
     const index = names.indexOf(word)
     if (index >= 0) return index + 1
   }
-  return null
+  const short = MONTHS_ENGLISH_SHORT.indexOf(word === 'sept' ? 'sep' : word)
+  return short >= 0 ? short + 1 : null
 }
 
 /** Parses one date phrase; null when it is not a date, or not a real calendar day. */
@@ -93,12 +109,29 @@ export function parseDate(phrase: string): ParsedDate | null {
   let match = /(\d{4})-(\d{2})-(\d{2})/.exec(text)
   if (match) return day(isoIfReal(Number(match[1]), Number(match[2]), Number(match[3])))
 
-  match = /(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)/.exec(text)
+  // Numeric dates are read day first, as in Poland and most of Europe: 12.03.2026, 12-03-2026.
+  match = /(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/.exec(text)
   if (match) return day(isoIfReal(Number(match[3]), Number(match[2]), Number(match[1])))
 
-  match = /(?<!\d)(\d{1,2})\s+(\p{L}+)\s+(\d{4})/u.exec(text)
+  // "12 marca 2026 r.", "12 March 2026", "12th March 2026"
+  match = /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(\p{L}+)\.?\s+(\d{4})/u.exec(text)
   const monthOfDay = match?.[2] ? monthNumber(match[2]) : null
   if (match && monthOfDay) return day(isoIfReal(Number(match[3]), monthOfDay, Number(match[1])))
+
+  // "March 12, 2026", "Mar. 12th 2026"
+  match = /(\p{L}+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/u.exec(text)
+  const monthFirst = match?.[1] ? monthNumber(match[1]) : null
+  if (match && monthFirst) return day(isoIfReal(Number(match[3]), monthFirst, Number(match[2])))
+
+  // "Q3 2026", "Q3/2026", "3Q 2026"
+  match = /(?<!\p{L})(?:q([1-4])|([1-4])q)\s*[/-]?\s*(\d{4})/u.exec(text)
+  const quarterNumber = Number(match?.[1] ?? match?.[2])
+  if (match && quarterNumber) {
+    return {
+      iso: `${String(match[3])}-${pad((quarterNumber - 1) * 3 + 1)}-01`,
+      precision: 'quarter',
+    }
+  }
 
   match = /(?<!\p{L})(iv|iii|ii|i|[1-4])\s*(?:kw\.?|kwartal\p{L}*|quarter)\s*(\d{4})/u.exec(text)
   const quarter = match?.[1] ? QUARTERS[match[1]] : undefined
@@ -140,4 +173,18 @@ export function invalidDateWords(sentence: string): string[] {
       return monthNumber(folded) === null && !PERIOD_WORDS.has(folded)
     })
     .map(([phrase]) => phrase)
+}
+
+/**
+ * The other way to read a numeric date when both its first numbers could be the month: 03/12/2026
+ * is 3 December day first, and 12 March month first, as in the United States. The app reads day
+ * first; when the model read such a date the other way, its reading is the one the document meant.
+ */
+export function monthFirstReading(phrase: string): string | null {
+  const match = /(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/.exec(fold(phrase))
+  if (!match) return null
+  const [first, second] = [Number(match[1]), Number(match[2])]
+  return first <= 12 && second <= 12 && first !== second
+    ? isoIfReal(Number(match[3]), first, second)
+    : null
 }

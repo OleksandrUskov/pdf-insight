@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invalidDateWords, parseDate } from './dates'
+import { invalidDateWords, monthFirstReading, parseDate } from './dates'
 
 describe('parseDate', () => {
   it.each([
@@ -48,5 +48,24 @@ describe('invalidDateWords', () => {
 
   it('accepts periods and leaves amounts alone', () => {
     expect(invalidDateWords('Start w 1 kwartale 2027 r., budżet 12 500,00 zł.')).toEqual([])
+  })
+})
+
+describe('English and numeric dates', () => {
+  it.each([
+    ['March 12, 2026', '2026-03-12', 'day'],
+    ['Sept 1, 2026', '2026-09-01', 'day'],
+    ['12th March 2026', '2026-03-12', 'day'],
+    ['12-03-2026', '2026-03-12', 'day'],
+    ['Q3 2026', '2026-07-01', 'quarter'],
+    ['3Q 2026', '2026-07-01', 'quarter'],
+  ])('reads %s as %s', (phrase, iso, precision) => {
+    expect(parseDate(phrase)).toEqual({ iso, precision })
+  })
+
+  it('offers the month-first reading only when a numeric date can be read both ways', () => {
+    expect(monthFirstReading('03/12/2026')).toBe('2026-03-12')
+    expect(monthFirstReading('25/12/2026')).toBeNull()
+    expect(monthFirstReading('12 marca 2026')).toBeNull()
   })
 })

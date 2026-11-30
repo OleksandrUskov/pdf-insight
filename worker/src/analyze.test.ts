@@ -227,6 +227,34 @@ describe('analyzeDocument', () => {
   })
 })
 
+describe('a schema no weaker than the result', () => {
+  it('sends back an answer with an empty context, which the result would refuse', async () => {
+    const empty = {
+      ...valid,
+      amounts: [{ ...valid.amounts[0], context: '' }],
+    }
+    const gemini = fakeModel('gemini', [json(empty), json(valid)])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.attempts).toBe(2)
+  })
+
+  it('does not spend the retry on documentDate, which the app never uses', async () => {
+    const gemini = fakeModel('gemini', [json({ ...valid, documentDate: '2026-02-30' })])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.attempts).toBe(1)
+  })
+})
+
 describe('dates in the summary', () => {
   it('sends back a summary with a misspelled month, and accepts the corrected one', async () => {
     const misspelled = {
