@@ -7,6 +7,7 @@ import {
   analyzeDocument,
   failureCode,
   mergeSummaries,
+  recognizePage,
 } from './analyze'
 import type { Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
@@ -310,5 +311,36 @@ describe('failureCode', () => {
     expect(failureCode(new Error('AiError: 5007: No such model'))).toBe('ai-5007')
     expect(failureCode(timeout)).toBe('timeout')
     expect(failureCode(new Error('the document said: 2026: Jan Kowalski, 12 500 zł'))).toBe('error')
+  })
+})
+
+describe('recognizePage', () => {
+  const page = { page: 11, mimeType: 'image/jpeg' as const, image: 'aGVsbG8=' }
+  const scan = { text: 'ANEKS NR 1\nOpłata miesięczna: 13 100,00 zł netto od 1 kwietnia 2027 r.' }
+
+  it('returns the text Gemini read from the image', async () => {
+    const gemini = fakeModel('gemini', [json(scan)])
+
+    const result = await recognizePage(page, { primary: gemini.provider })
+
+    expect(result.text).toBe(scan.text)
+    expect(gemini.prompts[0]?.images).toEqual([{ mimeType: 'image/jpeg', data: 'aGVsbG8=' }])
+  })
+
+  it('asks again once when the answer has no text, then gives up', async () => {
+    const gemini = fakeModel('gemini', [json({ words: [] }), json({ words: [] })])
+
+    await expect(recognizePage(page, { primary: gemini.provider })).rejects.toBeInstanceOf(
+      AiInvalidError,
+    )
+    expect(gemini.generate).toHaveBeenCalledTimes(2)
+  })
+
+  it('has no fallback: when Gemini cannot read the page, no model is available', async () => {
+    const gemini = fakeModel('gemini', [new ProviderError('bad request', 400)])
+
+    await expect(recognizePage(page, { primary: gemini.provider })).rejects.toMatchObject({
+      failures: ['http-400'],
+    })
   })
 })

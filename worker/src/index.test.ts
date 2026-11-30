@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_REQUEST_CHARS } from '../../shared/api'
+import { MAX_OCR_IMAGE_CHARS, MAX_REQUEST_CHARS } from '../../shared/api'
 import type { Env } from './env'
 import worker from './index'
 
@@ -177,5 +177,41 @@ describe('the Worker', () => {
     expect(logged).toContain('"status":200')
     expect(logged).not.toContain('Umowa serwisowa')
     expect(logged).not.toContain(ORIGIN)
+  })
+
+  describe('/api/ocr', () => {
+    const ocrBody = { page: 11, mimeType: 'image/jpeg', image: 'aGVsbG8=' }
+
+    it('reads a page image with Gemini, sending the image inline', async () => {
+      gemini.mockResolvedValueOnce(geminiAnswer({ text: 'ANEKS NR 1' }))
+
+      const response = await call(post('/api/ocr', ocrBody))
+
+      expect(response.status).toBe(200)
+      expect((await response.json<{ text: string }>()).text).toBe('ANEKS NR 1')
+      const [, init] = gemini.mock.calls[0] as unknown as [string, RequestInit]
+      const sentBody = typeof init.body === 'string' ? init.body : ''
+      expect(sentBody).toContain('"inlineData":{"mimeType":"image/jpeg","data":"aGVsbG8="}')
+    })
+
+    it('refuses an image over the limit as too large', async () => {
+      const response = await call(
+        post('/api/ocr', { ...ocrBody, image: 'A'.repeat(MAX_OCR_IMAGE_CHARS + 4) }),
+      )
+
+      expect(response.status).toBe(413)
+      expect(gemini).not.toHaveBeenCalled()
+    })
+
+    it('refuses what is not a base64 JPEG as a bad request', async () => {
+      for (const body of [
+        { ...ocrBody, image: '<script>' },
+        { ...ocrBody, mimeType: 'image/svg+xml' },
+      ]) {
+        const response = await call(post('/api/ocr', body))
+        expect(response.status).toBe(400)
+      }
+      expect(gemini).not.toHaveBeenCalled()
+    })
   })
 })

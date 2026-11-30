@@ -5,11 +5,14 @@ import type {
   AnalyzeResponse,
   MergeRequest,
   MergeResponse,
+  OcrRequest,
+  OcrResponse,
   Simulation,
 } from '../../shared/api'
 import {
   extractionSchema,
   mergedSummarySchema,
+  ocrSchema,
   type Extraction,
   type MergedSummary,
 } from '../../shared/extraction-schema'
@@ -17,7 +20,14 @@ import type { FallbackReason } from '../../shared/analysis-schema'
 import { withoutInjectionLines } from '../../shared/injection'
 import { moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
-import { buildMergePrompt, buildPrompt, PROMPT_VERSION, retryPart, type Prompt } from './prompt'
+import {
+  buildMergePrompt,
+  buildOcrPrompt,
+  buildPrompt,
+  PROMPT_VERSION,
+  retryPart,
+  type Prompt,
+} from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
 
 /**
@@ -65,7 +75,8 @@ export class AiUnavailableError extends Error {
 
 export interface Providers {
   primary: ModelProvider
-  fallback: ModelProvider
+  /** Absent where no other model can do the task: only Gemini reads images. */
+  fallback?: ModelProvider
   /** The pause before Gemini's second try; tests set it to 0. */
   retryDelayMs?: number
 }
@@ -191,12 +202,13 @@ async function generate(
     return { text, provider: current }
   } catch (error) {
     const primaryFailure = failureCode(error)
-    if (current === providers.fallback) {
+    const { fallback } = providers
+    if (!fallback || current === fallback) {
       throw new AiUnavailableError(isTimeout(error), error, [primaryFailure])
     }
     try {
-      const text = await providers.fallback.generate(prompt, AbortSignal.timeout(timeLeft()))
-      return { text, provider: providers.fallback, fallbackReason: fallbackReason(primaryFailure) }
+      const text = await fallback.generate(prompt, AbortSignal.timeout(timeLeft()))
+      return { text, provider: fallback, fallbackReason: fallbackReason(primaryFailure) }
     } catch (fallbackError) {
       throw new AiUnavailableError(isTimeout(fallbackError), fallbackError, [
         primaryFailure,
@@ -267,7 +279,8 @@ async function askModel<T>(
     promptVersion: PROMPT_VERSION,
   })
 
-  let provider = task.simulate === 'primary-down' ? providers.fallback : providers.primary
+  let provider =
+    task.simulate === 'primary-down' && providers.fallback ? providers.fallback : providers.primary
   const repairs: string[] = []
   let previousAnswer = ''
   let issues: string[] = []
@@ -358,4 +371,29 @@ export async function mergeSummaries(
     now,
   )
   return { merged: value, meta }
+}
+
+/** The text of one scanned page, read by Gemini from its image (F-10). Only Gemini reads images. */
+export async function recognizePage(
+  request: OcrRequest,
+  providers: Providers,
+  now: () => number = Date.now,
+): Promise<OcrResponse> {
+  const nonce = newNonce()
+  const read = (answer: unknown) => ocrSchema.safeParse(answer).data ?? null
+  const { value, meta } = await askModel(
+    {
+      prompt: buildOcrPrompt(request),
+      nonce,
+      simulate: undefined,
+      check: (answer) => {
+        const text = read(answer)
+        return text ? { ok: true, value: text } : { ok: false, issues: ['text: expected a string'] }
+      },
+      lastChance: read,
+    },
+    { primary: providers.primary, retryDelayMs: providers.retryDelayMs },
+    now,
+  )
+  return { text: value.text, meta }
 }

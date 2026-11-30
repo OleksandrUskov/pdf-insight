@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { FALLBACK_REASONS } from './analysis-schema'
-import { extractionSchema, mergedSummarySchema } from './extraction-schema'
+import { extractionSchema, mergedSummarySchema, ocrSchema } from './extraction-schema'
 
 /** The HTTP contract between the app and the Worker: `POST /api/analyze`. */
 
@@ -47,6 +47,7 @@ export const SIMULATIONS = [
 export type Simulation = (typeof SIMULATIONS)[number]
 
 export const PAGE_SOURCES = ['text', 'ocr', 'none'] as const
+export type PageSource = (typeof PAGE_SOURCES)[number]
 
 export const analyzeRequestSchema = z
   .object({
@@ -128,6 +129,31 @@ export const mergeResponseSchema = z.object({
 })
 
 export type MergeResponse = z.infer<typeof mergeResponseSchema>
+
+/**
+ * `POST /api/ocr` (F-10): the image of one scanned page, as base64 JPEG, read by Gemini. One page
+ * per request keeps each body small for a free Worker's CPU; at most MAX_OCR_PAGES of a document
+ * are read, so with its analysis a document stays under the visitor's limit of requests a minute.
+ */
+export const MAX_OCR_PAGES = 5
+/** About 1.5 MB of JPEG: a page rendered at 1,600 pixels on its long side is far smaller. */
+export const MAX_OCR_IMAGE_CHARS = 2_000_000
+
+export const ocrRequestSchema = z.object({
+  page: z.number().int().min(1),
+  mimeType: z.literal('image/jpeg'),
+  image: z
+    .string()
+    .min(1)
+    .max(MAX_OCR_IMAGE_CHARS)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Expected base64'),
+})
+
+export type OcrRequest = z.infer<typeof ocrRequestSchema>
+
+export const ocrResponseSchema = ocrSchema.extend({ meta: analysisMetaSchema })
+
+export type OcrResponse = z.infer<typeof ocrResponseSchema>
 
 /** Error codes the Worker returns; the app maps each to a Polish message. */
 export const API_ERROR_CODES = [

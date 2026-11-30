@@ -64,7 +64,17 @@ export function geminiProvider(apiKey: string, model: string): ModelProvider {
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: prompt.system }] },
-            contents: [{ role: 'user', parts: prompt.parts.map((text) => ({ text })) }],
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  ...prompt.parts.map((text) => ({ text })),
+                  ...(prompt.images ?? []).map(({ mimeType, data }) => ({
+                    inlineData: { mimeType, data },
+                  })),
+                ],
+              },
+            ],
             generationConfig: {
               responseMimeType: 'application/json',
               responseJsonSchema: prompt.responseSchema,
@@ -130,6 +140,7 @@ export function workersAiProvider(ai: Ai, model: string): ModelProvider {
     name: 'workers-ai',
     model,
     async generate(prompt, signal) {
+      if (prompt.images?.length) throw new ProviderError('The fallback model does not read images')
       // The binding's types list only the models known when they were generated; the model name
       // comes from configuration, so the call is typed loosely and the answer is checked below.
       const run = ai.run(

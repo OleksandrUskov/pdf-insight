@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { extractionSchema, mergedSummarySchema } from '../../shared/extraction-schema'
+import { extractionSchema, mergedSummarySchema, ocrSchema } from '../../shared/extraction-schema'
 
 /**
  * The JSON Schemas the models must answer with, generated once from the shared Zod schemas, so
@@ -14,3 +14,4 @@ function toResponseSchema(schema: z.ZodType): Record<string, unknown> {
 
 export const EXTRACTION_JSON_SCHEMA = toResponseSchema(extractionSchema)
 export const MERGED_SUMMARY_JSON_SCHEMA = toResponseSchema(mergedSummarySchema)
+export const OCR_JSON_SCHEMA = toResponseSchema(ocrSchema)
