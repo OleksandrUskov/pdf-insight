@@ -98,6 +98,12 @@ function LastRun({ state }: { state: AnalysisState }) {
         <dt>Czas po stronie serwera</dt>
         <dd>{seconds} s</dd>
       </div>
+      {state.result.meta.parts && (
+        <div>
+          <dt>Części dokumentu</dt>
+          <dd>{state.result.meta.parts}</dd>
+        </div>
+      )}
     </dl>
   )
 }

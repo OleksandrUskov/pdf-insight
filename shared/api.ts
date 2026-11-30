@@ -1,10 +1,25 @@
 import { z } from 'zod'
-import { extractionSchema } from './extraction-schema'
+import { extractionSchema, mergedSummarySchema } from './extraction-schema'
 
 /** The HTTP contract between the app and the Worker: `POST /api/analyze`. */
 
-/** One call carries at most this much text; a longer document is refused with a clear message. */
-export const MAX_DOCUMENT_CHARS = 150_000
+/** One request to the Worker carries at most this much text. */
+export const MAX_REQUEST_CHARS = 150_000
+
+/**
+ * A document with more text than this is analysed in parts (F-08): the browser splits it at page
+ * boundaries, the parts are analysed at the same time, and one more call merges their summaries.
+ */
+export const PART_CHARS = 60_000
+
+/**
+ * At most this many parts: with the merge call, one long document makes MAX_PARTS + 1 requests,
+ * which stays under the Worker's limit of 10 requests a minute per visitor.
+ */
+export const MAX_PARTS = 5
+
+/** The longest document the app analyses; a longer one is refused with a clear message. */
+export const MAX_DOCUMENT_CHARS = PART_CHARS * MAX_PARTS
 
 /**
  * Faults the diagnostics panel can inject into a real analysis. They change what the Worker does
@@ -35,15 +50,24 @@ export const analyzeRequestSchema = z
       )
       .min(1)
       .max(5000),
+    /** Set when a long document is analysed in parts: which part of how many this request is. */
+    part: z
+      .object({
+        index: z.number().int().min(1),
+        count: z.number().int().min(2).max(MAX_PARTS),
+      })
+      .refine((part) => part.index <= part.count, { error: 'The part index exceeds the count' })
+      .optional(),
     simulate: z.enum(SIMULATIONS).optional(),
   })
   .refine(
     (request) =>
-      request.pages.reduce((sum, page) => sum + page.text.length, 0) <= MAX_DOCUMENT_CHARS,
-    { error: `The document text is longer than ${String(MAX_DOCUMENT_CHARS)} characters` },
+      request.pages.reduce((sum, page) => sum + page.text.length, 0) <= MAX_REQUEST_CHARS,
+    { error: `The text is longer than ${String(MAX_REQUEST_CHARS)} characters` },
   )
 
 export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>
+export type RequestPage = AnalyzeRequest['pages'][number]
 
 export const analysisMetaSchema = z.object({
   provider: z.enum(['gemini', 'workers-ai']),
@@ -63,6 +87,34 @@ export const analyzeResponseSchema = z.object({
 })
 
 export type AnalyzeResponse = z.infer<typeof analyzeResponseSchema>
+
+/**
+ * `POST /api/merge`: the summaries of the parts of one long document, merged by the model into
+ * one summary. The parts' texts were checked when each part was analysed; they are still treated
+ * as untrusted data, because they repeat what the document says.
+ */
+export const mergeRequestSchema = z.object({
+  language: z.string().regex(/^[a-z]{2}$/),
+  parts: z
+    .array(
+      z.object({
+        summarySentences: z.array(z.string().max(1000)).min(1).max(5),
+        keyPoints: z.array(z.string().max(500)).max(7),
+      }),
+    )
+    .min(2)
+    .max(MAX_PARTS),
+  simulate: z.enum(SIMULATIONS).optional(),
+})
+
+export type MergeRequest = z.infer<typeof mergeRequestSchema>
+
+export const mergeResponseSchema = z.object({
+  merged: mergedSummarySchema,
+  meta: analysisMetaSchema,
+})
+
+export type MergeResponse = z.infer<typeof mergeResponseSchema>
 
 /** Error codes the Worker returns; the app maps each to a Polish message. */
 export const API_ERROR_CODES = [

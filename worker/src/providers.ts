@@ -1,8 +1,7 @@
 import { z } from 'zod'
-import { extractionSchema } from '../../shared/extraction-schema'
 import type { Prompt } from './prompt'
 
-/** A language model the Worker can ask for an extraction. */
+/** A language model the Worker can ask for a JSON answer in a given schema. */
 export interface ModelProvider {
   name: 'gemini' | 'workers-ai'
   model: string
@@ -20,14 +19,6 @@ export class ProviderError extends Error {
     this.status = status
   }
 }
-
-/**
- * The response JSON Schema, generated once from the shared Zod schema so the model and the
- * validator can never disagree. `$schema` is dropped: it is metadata, not a constraint.
- */
-const generatedSchema: Record<string, unknown> = { ...z.toJSONSchema(extractionSchema) }
-delete generatedSchema.$schema
-export const EXTRACTION_JSON_SCHEMA = generatedSchema
 
 const MAX_OUTPUT_TOKENS = 8192
 
@@ -68,7 +59,7 @@ export function geminiProvider(apiKey: string, model: string): ModelProvider {
             contents: [{ role: 'user', parts: prompt.parts.map((text) => ({ text })) }],
             generationConfig: {
               responseMimeType: 'application/json',
-              responseJsonSchema: EXTRACTION_JSON_SCHEMA,
+              responseJsonSchema: prompt.responseSchema,
               thinkingConfig: { thinkingLevel: 'low' },
               maxOutputTokens: MAX_OUTPUT_TOKENS,
             },
@@ -110,7 +101,7 @@ function workersAiInput(model: string, prompt: Prompt): Record<string, unknown> 
   if (model.startsWith('@cf/meta/')) {
     return {
       messages,
-      response_format: { type: 'json_schema', json_schema: EXTRACTION_JSON_SCHEMA },
+      response_format: { type: 'json_schema', json_schema: prompt.responseSchema },
       max_tokens: MAX_OUTPUT_TOKENS,
     }
   }
@@ -118,7 +109,7 @@ function workersAiInput(model: string, prompt: Prompt): Record<string, unknown> 
     messages,
     response_format: {
       type: 'json_schema',
-      json_schema: { name: 'pdf_insight', schema: EXTRACTION_JSON_SCHEMA, strict: true },
+      json_schema: { name: 'pdf_insight', schema: prompt.responseSchema, strict: true },
     },
     chat_template_kwargs: { enable_thinking: false },
     max_completion_tokens: MAX_OUTPUT_TOKENS,

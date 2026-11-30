@@ -177,6 +177,7 @@ export function ResultView({ result }: { result: Analysis }) {
           Analiza: {meta.model},{' '}
           {meta.attempts === 1 ? '1 próba' : `${String(meta.attempts)} próby`},{' '}
           {(meta.durationMs / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s.
+          {meta.parts && ` Długi dokument: przeanalizowano go w ${String(meta.parts)} częściach.`}
         </p>
       )}
     </>

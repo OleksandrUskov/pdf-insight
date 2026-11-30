@@ -1,10 +1,22 @@
 import { z } from 'zod'
-import type { AnalyzeRequest, AnalyzeResponse, Simulation } from '../../shared/api'
-import { extractionSchema, type Extraction } from '../../shared/extraction-schema'
+import type {
+  AnalysisMeta,
+  AnalyzeRequest,
+  AnalyzeResponse,
+  MergeRequest,
+  MergeResponse,
+  Simulation,
+} from '../../shared/api'
+import {
+  extractionSchema,
+  mergedSummarySchema,
+  type Extraction,
+  type MergedSummary,
+} from '../../shared/extraction-schema'
 import { withoutInjectionLines } from '../../shared/injection'
 import { moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
-import { buildPrompt, PROMPT_VERSION, retryPart, type Prompt } from './prompt'
+import { buildMergePrompt, buildPrompt, PROMPT_VERSION, retryPart, type Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
 
 /**
@@ -46,19 +58,17 @@ export interface Providers {
   fallback: ModelProvider
 }
 
-type Checked = { ok: true; extraction: Extraction } | { ok: false; issues: string[] }
+type Checked<T> = { ok: true; value: T } | { ok: false; issues: string[] }
+
+const schemaIssues = (error: z.ZodError) =>
+  error.issues
+    .slice(0, MAX_ISSUES)
+    .map((issue) => `${issue.path.join('.') || 'answer'}: ${issue.message}`)
 
 /** Schema first, then the checks a schema cannot express. */
-function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Checked {
+function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Checked<Extraction> {
   const parsed = extractionSchema.safeParse(value)
-  if (!parsed.success) {
-    return {
-      ok: false,
-      issues: parsed.error.issues
-        .slice(0, MAX_ISSUES)
-        .map((issue) => `${issue.path.join('.') || 'answer'}: ${issue.message}`),
-    }
-  }
+  if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
 
   const extraction = parsed.data
   const issues: string[] = []
@@ -74,16 +84,30 @@ function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Ch
   for (const sentence of ungroundedProse(extraction, documentMoney)) {
     issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
   }
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, extraction }
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: extraction }
 }
 
-/** Summary sentences and key points that name money the document never states. */
+/** The merged summary of a long document may name only money that its parts name. */
+function checkMergedSummary(
+  value: unknown,
+  partsMoney: ReadonlySet<string>,
+): Checked<MergedSummary> {
+  const parsed = mergedSummarySchema.safeParse(value)
+  if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
+
+  const issues = ungroundedProse(parsed.data, partsMoney).map(
+    (sentence) => `this sentence states an amount the parts do not contain: "${sentence}"`,
+  )
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: parsed.data }
+}
+
+/** Summary sentences and key points that name money the source text never states. */
 export function ungroundedProse(
-  extraction: Extraction,
-  documentMoney: ReadonlySet<string>,
+  { summarySentences, keyPoints }: MergedSummary,
+  sourceMoney: ReadonlySet<string>,
 ): string[] {
-  return [...extraction.summarySentences, ...extraction.keyPoints].filter((sentence) =>
-    [...moneyMentions(sentence)].some((money) => !documentMoney.has(money)),
+  return [...summarySentences, ...keyPoints].filter((sentence) =>
+    [...moneyMentions(sentence)].some((money) => !sourceMoney.has(money)),
   )
 }
 
@@ -141,25 +165,42 @@ async function generate(
   }
 }
 
+/** One question to the model: what to ask, and how to check an answer. */
+interface ModelTask<T> {
+  prompt: Prompt
+  nonce: string
+  simulate: Simulation | undefined
+  check: (value: unknown) => Checked<T>
+  /**
+   * The weaker check for the second and last answer. The app checks every amount and date against
+   * the document anyway and warns about prose figures it cannot find there, so a schema-valid
+   * answer is better than an error.
+   */
+  lastChance: (value: unknown) => T | null
+}
+
 /**
- * One analysis: up to two answers from the model. An answer is parsed (with cheap repairs),
- * validated against the schema and checked for invented figures. A failed first answer is sent
- * back once with the list of problems; if the second one still fails the schema, the request fails.
+ * Up to two answers from the model. An answer is parsed (with cheap repairs), validated against
+ * the schema and checked for invented figures. A failed first answer is sent back once with the
+ * list of problems; if the second one still fails, the request fails.
  */
-export async function analyzeDocument(
-  request: AnalyzeRequest,
+async function askModel<T>(
+  task: ModelTask<T>,
   providers: Providers,
-  now: () => number = Date.now,
-): Promise<AnalyzeResponse> {
+  now: () => number,
+): Promise<{ value: T; meta: AnalysisMeta }> {
   const started = now()
   const timeLeft = () => DEADLINE_MS - (now() - started)
-  const nonce = crypto.randomUUID().slice(0, 8)
-  const prompt = buildPrompt(request, nonce)
-  const documentMoney = moneyMentions(
-    withoutInjectionLines(request.pages.map((page) => page.text).join('\n')),
-  )
+  const metaFor = (provider: ModelProvider, attempts: number, repairs: string[]) => ({
+    provider: provider.name,
+    model: provider.model,
+    attempts,
+    repairs,
+    durationMs: now() - started,
+    promptVersion: PROMPT_VERSION,
+  })
 
-  let provider = request.simulate === 'primary-down' ? providers.fallback : providers.primary
+  let provider = task.simulate === 'primary-down' ? providers.fallback : providers.primary
   const repairs: string[] = []
   let previousAnswer = ''
   let issues: string[] = []
@@ -167,51 +208,28 @@ export async function analyzeDocument(
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (attempt === 2 && timeLeft() < MIN_ATTEMPT_MS) break
 
-    const attemptPrompt =
+    const prompt =
       attempt === 1
-        ? prompt
-        : { ...prompt, parts: [...prompt.parts, retryPart(previousAnswer, issues, nonce)] }
-    const answer = await generate(provider, providers, attemptPrompt, timeLeft)
+        ? task.prompt
+        : {
+            ...task.prompt,
+            parts: [...task.prompt.parts, retryPart(previousAnswer, issues, task.nonce)],
+          }
+    const answer = await generate(provider, providers, prompt, timeLeft)
     provider = answer.provider
 
-    const text = applySimulation(answer.text, request.simulate, attempt)
+    const text = applySimulation(answer.text, task.simulate, attempt)
     const parsed = parseModelJson(text)
     repairs.push(...parsed.repairs)
     const checked = parsed.ok
-      ? checkExtraction(parsed.value, documentMoney)
+      ? task.check(parsed.value)
       : { ok: false as const, issues: ['the answer is not a valid JSON object'] }
 
-    if (checked.ok) {
-      return {
-        extraction: checked.extraction,
-        meta: {
-          provider: provider.name,
-          model: provider.model,
-          attempts: attempt,
-          repairs,
-          durationMs: now() - started,
-          promptVersion: PROMPT_VERSION,
-        },
-      }
-    }
+    if (checked.ok) return { value: checked.value, meta: metaFor(provider, attempt, repairs) }
 
-    // On the last attempt a schema-valid answer is accepted: the app checks every amount and date
-    // against the document anyway and warns about prose figures it cannot find there.
     if (attempt === 2 && parsed.ok) {
-      const lastChance = extractionSchema.safeParse(parsed.value)
-      if (lastChance.success && /^[a-z]{2}$/.test(lastChance.data.language)) {
-        return {
-          extraction: lastChance.data,
-          meta: {
-            provider: provider.name,
-            model: provider.model,
-            attempts: attempt,
-            repairs,
-            durationMs: now() - started,
-            promptVersion: PROMPT_VERSION,
-          },
-        }
-      }
+      const accepted = task.lastChance(parsed.value)
+      if (accepted !== null) return { value: accepted, meta: metaFor(provider, attempt, repairs) }
     }
 
     previousAnswer = text
@@ -219,4 +237,57 @@ export async function analyzeDocument(
   }
 
   throw new AiInvalidError(issues)
+}
+
+const newNonce = () => crypto.randomUUID().slice(0, 8)
+
+/** The analysis of a document, or of one part of a long one. */
+export async function analyzeDocument(
+  request: AnalyzeRequest,
+  providers: Providers,
+  now: () => number = Date.now,
+): Promise<AnalyzeResponse> {
+  const nonce = newNonce()
+  const documentMoney = moneyMentions(
+    withoutInjectionLines(request.pages.map((page) => page.text).join('\n')),
+  )
+  const { value, meta } = await askModel(
+    {
+      prompt: buildPrompt(request, nonce),
+      nonce,
+      simulate: request.simulate,
+      check: (answer) => checkExtraction(answer, documentMoney),
+      lastChance: (answer) => {
+        const parsed = extractionSchema.safeParse(answer)
+        return parsed.success && /^[a-z]{2}$/.test(parsed.data.language) ? parsed.data : null
+      },
+    },
+    providers,
+    now,
+  )
+  return { extraction: value, meta }
+}
+
+/** One summary of a long document, from the summaries of its parts (F-08). */
+export async function mergeSummaries(
+  request: MergeRequest,
+  providers: Providers,
+  now: () => number = Date.now,
+): Promise<MergeResponse> {
+  const nonce = newNonce()
+  const partsMoney = moneyMentions(
+    request.parts.flatMap((part) => [...part.summarySentences, ...part.keyPoints]).join('\n'),
+  )
+  const { value, meta } = await askModel(
+    {
+      prompt: buildMergePrompt(request, nonce),
+      nonce,
+      simulate: request.simulate,
+      check: (answer) => checkMergedSummary(answer, partsMoney),
+      lastChance: (answer) => mergedSummarySchema.safeParse(answer).data ?? null,
+    },
+    providers,
+    now,
+  )
+  return { merged: value, meta }
 }

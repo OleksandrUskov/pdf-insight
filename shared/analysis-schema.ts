@@ -44,6 +44,8 @@ export const resultMetaSchema = z.object({
   dropped: z.array(z.object({ field: z.string(), value: z.string(), reason: z.string() })),
   /** Summary sentences or key points naming an amount the document does not state. */
   unverifiedSentences: z.array(z.string()),
+  /** The number of parts a long document was analysed in (F-08); absent when it was sent whole. */
+  parts: z.number().int().min(2).optional(),
 })
 
 export const analysisSchema = z.object({

@@ -1,7 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 import { MAX_DOCUMENT_CHARS, type AnalyzeRequest, type Simulation } from '../../shared/api'
 import type { Analysis } from '../../shared/analysis-schema'
-import { ApiError, requestAnalysis, type ClientFault } from '../api/analyze-document'
+import {
+  analyzeText,
+  ApiError,
+  type ClientFault,
+  type PartsProgress,
+} from '../api/analyze-document'
 import { buildResult } from '../lib/analysis/build-result'
 import { analysisProblemMessage, type AnalysisProblem } from '../lib/analysis-messages'
 import type { HistoryEntry } from '../lib/history'
@@ -13,7 +18,8 @@ import { ExtractionError } from '../lib/pdf/extraction-error'
 export type AnalysisState =
   | { step: 'idle' }
   | { step: 'reading'; fileName: string; pagesRead: number; pageCount: number | null }
-  | { step: 'analyzing'; document: ExtractedDocument }
+  /** `progress` is set for a long document analysed in parts (F-08). */
+  | { step: 'analyzing'; document: ExtractedDocument; progress: PartsProgress | null }
   /**
    * A result opened from the history has no `document`: the PDF is not read again. `savedAt` says
    * when it was saved, and is null for a result just produced.
@@ -94,14 +100,19 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
         return
       }
 
-      setState({ step: 'analyzing', document })
+      setState({ step: 'analyzing', document, progress: null })
       let result: Analysis
       try {
         const serverFault = fault && !isClientFault(fault) ? fault : undefined
         const clientFault = fault && isClientFault(fault) ? fault : undefined
-        const response = await requestAnalysis(toRequest(document, serverFault), clientFault)
+        const { response, parts } = await analyzeText(toRequest(document, serverFault), {
+          clientFault,
+          onProgress: (progress) => {
+            if (isCurrent()) setState({ step: 'analyzing', document, progress })
+          },
+        })
         if (!isCurrent()) return
-        result = buildResult(response, document)
+        result = buildResult(response, document, new Date(), parts)
       } catch (error) {
         if (!isCurrent()) return
         setState(

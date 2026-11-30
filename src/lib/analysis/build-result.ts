@@ -101,6 +101,7 @@ export function buildResult(
   { extraction, meta }: AnalyzeResponse,
   document: ExtractedDocument,
   now: Date = new Date(),
+  parts = 1,
 ): Analysis {
   const fullText = document.pages.map((page) => page.text).join('\n')
   const trustedText = withoutInjectionLines(fullText)
@@ -214,6 +215,7 @@ export function buildResult(
       unverifiedSentences: [...extraction.summarySentences, ...extraction.keyPoints].filter(
         (sentence) => [...moneyMentions(sentence)].some((money) => !documentMoney.has(money)),
       ),
+      ...(parts > 1 ? { parts } : {}),
     },
   }
 

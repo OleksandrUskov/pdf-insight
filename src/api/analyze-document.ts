@@ -1,10 +1,15 @@
+import type { z } from 'zod'
 import {
   analyzeResponseSchema,
   apiErrorSchema,
+  mergeResponseSchema,
   type AnalyzeRequest,
   type AnalyzeResponse,
   type ApiErrorCode,
+  type MergeRequest,
+  type MergeResponse,
 } from '../../shared/api'
+import { combineParts, mainLanguage, splitIntoParts } from '../lib/analysis/parts'
 
 /** The only code that talks to the backend. The address comes from VITE_API_URL at build time. */
 
@@ -15,7 +20,8 @@ const REQUEST_TIMEOUT_MS = 60_000
 export const CLIENT_FAULTS = ['network-error', 'timeout'] as const
 export type ClientFault = (typeof CLIENT_FAULTS)[number]
 
-export type ApiProblem = ApiErrorCode | 'NO_API_URL' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE'
+export type ApiProblem =
+  ApiErrorCode | 'NO_API_URL' | 'NETWORK' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'DOCUMENT_TOO_LONG'
 
 export class ApiError extends Error {
   readonly problem: ApiProblem
@@ -27,10 +33,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function requestAnalysis(
-  request: AnalyzeRequest,
+/** One POST to the Worker, with the answer validated against the schema of that endpoint. */
+async function postJson<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
   clientFault?: ClientFault,
-): Promise<AnalyzeResponse> {
+): Promise<T> {
   const baseUrl = import.meta.env.VITE_API_URL
   if (!baseUrl) throw new ApiError('NO_API_URL')
   if (clientFault === 'network-error') throw new ApiError('NETWORK')
@@ -38,10 +47,10 @@ export async function requestAnalysis(
 
   let response: Response
   try {
-    response = await fetch(new URL('/api/analyze', baseUrl), {
+    response = await fetch(new URL(path, baseUrl), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
@@ -49,14 +58,83 @@ export async function requestAnalysis(
     throw new ApiError(timedOut ? 'TIMEOUT' : 'NETWORK', { cause: error })
   }
 
-  const body: unknown = await response.json().catch(() => null)
+  const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    const parsed = apiErrorSchema.safeParse(body)
+    const parsed = apiErrorSchema.safeParse(data)
     throw new ApiError(parsed.success ? parsed.data.error.code : 'INTERNAL')
   }
 
   // The answer is validated here too: the app trusts the shape of nothing it did not produce.
-  const parsed = analyzeResponseSchema.safeParse(body)
+  const parsed = schema.safeParse(data)
   if (!parsed.success) throw new ApiError('INVALID_RESPONSE', { cause: parsed.error })
   return parsed.data
+}
+
+export function requestAnalysis(
+  request: AnalyzeRequest,
+  clientFault?: ClientFault,
+): Promise<AnalyzeResponse> {
+  return postJson('/api/analyze', request, analyzeResponseSchema, clientFault)
+}
+
+export function requestMerge(
+  request: MergeRequest,
+  clientFault?: ClientFault,
+): Promise<MergeResponse> {
+  return postJson('/api/merge', request, mergeResponseSchema, clientFault)
+}
+
+/** How far a long document has got: parts answered so far, and whether the merge is running. */
+export interface PartsProgress {
+  done: number
+  total: number
+  merging: boolean
+}
+
+/** The Worker limits each sentence it is asked to merge; a longer one is cut, not refused. */
+const MAX_MERGED_SENTENCE = 1000
+const MAX_MERGED_POINT = 500
+
+/**
+ * Analyses the text of a document. Up to one part's worth of text goes in one request; a longer
+ * document is split at page boundaries, its parts are analysed at the same time, and one more
+ * request merges their summaries (F-08). Faults from the diagnostics panel apply to every request.
+ */
+export async function analyzeText(
+  request: AnalyzeRequest,
+  options: { clientFault?: ClientFault; onProgress?: (progress: PartsProgress) => void } = {},
+): Promise<{ response: AnalyzeResponse; parts: number }> {
+  const { clientFault, onProgress } = options
+  const split = splitIntoParts(request.pages)
+  if (!split) throw new ApiError('DOCUMENT_TOO_LONG')
+  if (split.length === 1) return { response: await requestAnalysis(request, clientFault), parts: 1 }
+
+  const total = split.length
+  let done = 0
+  onProgress?.({ done, total, merging: false })
+  const answers = await Promise.all(
+    split.map(async (pages, index) => {
+      const answer = await requestAnalysis(
+        { ...request, pages, part: { index: index + 1, count: total } },
+        clientFault,
+      )
+      done++
+      onProgress?.({ done, total, merging: false })
+      return answer
+    }),
+  )
+
+  onProgress?.({ done, total, merging: true })
+  const merge = await requestMerge(
+    {
+      language: mainLanguage(answers),
+      parts: answers.map(({ extraction }) => ({
+        summarySentences: extraction.summarySentences.map((s) => s.slice(0, MAX_MERGED_SENTENCE)),
+        keyPoints: extraction.keyPoints.map((point) => point.slice(0, MAX_MERGED_POINT)),
+      })),
+      ...(request.simulate ? { simulate: request.simulate } : {}),
+    },
+    clientFault,
+  )
+  return { response: combineParts(answers, merge), parts: total }
 }
