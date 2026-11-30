@@ -40,7 +40,9 @@ export function ResultView({ result }: { result: Analysis }) {
   return (
     <>
       <section className="card" aria-labelledby="result-title">
-        <h2 id="result-title">{document.title ?? document.fileName}</h2>
+        <h2 id="result-title" tabIndex={-1}>
+          {document.title ?? document.fileName}
+        </h2>
         <dl className="facts">
           <div>
             <dt>Typ</dt>

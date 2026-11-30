@@ -1,4 +1,4 @@
-import type { ExtractedDocument } from '../lib/pdf/extract-text'
+import type { SmallTextLine } from '../lib/pdf/text-layout'
 
 const EXCERPT_LENGTH = 120
 
@@ -12,26 +12,30 @@ function pagesWithoutTextMessage(pageNumbers: number[]): string {
     : `Strony ${pageNumbers.join(', ')} nie zawierają tekstu do odczytania (to prawdopodobnie skany), więc ich treść nie trafi do analizy.`
 }
 
+interface Props {
+  /** Pages with no text layer, usually scans. */
+  pagesWithoutText: readonly number[]
+  /** Lines set far smaller than the body text. Known only when the PDF was read in this visit. */
+  smallText: readonly SmallTextLine[]
+}
+
 /** What the reader should know about how the file was read, before trusting the analysis. */
-export function DocumentWarnings({ document }: { document: ExtractedDocument }) {
-  const pagesWithoutText = document.pages.filter((page) => !page.hasTextLayer)
-  const smallTextPages = [...new Set(document.smallText.map((line) => line.page))]
+export function DocumentWarnings({ pagesWithoutText, smallText }: Props) {
+  const smallTextPages = [...new Set(smallText.map((line) => line.page))]
 
   if (pagesWithoutText.length === 0 && smallTextPages.length === 0) return null
 
   return (
     <ul className="warnings" aria-label="Uwagi do odczytu dokumentu">
       {pagesWithoutText.length > 0 && (
-        <li className="warning">
-          {pagesWithoutTextMessage(pagesWithoutText.map((p) => p.pageNumber))}
-        </li>
+        <li className="warning">{pagesWithoutTextMessage([...pagesWithoutText])}</li>
       )}
       {smallTextPages.map((page) => (
         <li key={page} className="warning">
           Na stronie {page} jest tekst zapisany bardzo małą czcionką, niewidoczny przy normalnym
           czytaniu: „
           {excerpt(
-            document.smallText
+            smallText
               .filter((line) => line.page === page)
               .map((line) => line.text)
               .join(' '),

@@ -1,9 +1,13 @@
+import { flushSync } from 'react-dom'
 import { DocumentWarnings } from './components/DocumentWarnings'
+import { HistoryList } from './components/HistoryList'
 import { JsonPreview } from './components/JsonPreview'
 import { PrivacyNotice } from './components/PrivacyNotice'
 import { ResultView } from './components/ResultView'
 import { UploadZone } from './components/UploadZone'
 import { useDocumentAnalysis, type AnalysisState } from './hooks/useDocumentAnalysis'
+import { useHistory } from './hooks/useHistory'
+import { formatDateTime } from './lib/display'
 
 function statusText(state: AnalysisState): string {
   switch (state.step) {
@@ -14,7 +18,9 @@ function statusText(state: AnalysisState): string {
     case 'analyzing':
       return `Analiza AI dokumentu ${state.document.fileName}… Zwykle trwa od 5 do 20 sekund.`
     case 'done':
-      return `Gotowe: przeanalizowano dokument ${state.document.fileName}.`
+      return state.savedAt === null
+        ? `Gotowe: przeanalizowano dokument ${state.result.document.fileName}.`
+        : `Wynik z historii: ${state.result.document.fileName}, zapisany ${formatDateTime(state.savedAt)}.`
     case 'idle':
     case 'error':
       return ''
@@ -35,7 +41,10 @@ function EmptyState() {
 }
 
 export function App() {
-  const { state, analyzeFile, retry, reportTooManyFiles } = useDocumentAnalysis()
+  const history = useHistory()
+  const { state, analyzeFile, retry, reportTooManyFiles, showSaved } = useDocumentAnalysis({
+    onResult: history.add,
+  })
   const busy = state.step === 'reading' || state.step === 'analyzing'
 
   return (
@@ -82,11 +91,29 @@ export function App() {
 
         {state.step === 'done' && (
           <>
-            <DocumentWarnings document={state.document} />
+            <DocumentWarnings
+              pagesWithoutText={state.result.meta?.pagesWithoutText ?? []}
+              smallText={state.document?.smallText ?? []}
+            />
             <ResultView result={state.result} />
             <JsonPreview result={state.result} />
           </>
         )}
+
+        <HistoryList
+          entries={history.entries}
+          disabled={busy}
+          onOpen={(entry) => {
+            // Render the result first, then move focus to its heading, so keyboard and screen
+            // reader users land on what they opened instead of staying at the bottom of the page.
+            flushSync(() => {
+              showSaved(entry)
+            })
+            document.getElementById('result-title')?.focus()
+          }}
+          onRemove={history.remove}
+          onClear={history.clear}
+        />
       </main>
     </div>
   )

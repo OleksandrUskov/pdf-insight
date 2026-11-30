@@ -62,7 +62,7 @@ The reasoning behind each choice is in [`docs/decisions/`](docs/decisions/README
 | F-06 | Loading, error with retry, empty state                        | ✅      | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                       |
 | F-07 | Public demo on GitHub Pages                                   | ✅      | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                    |
 | F-08 | Long documents: split the text and merge the results          | planned | today one request takes up to 150,000 characters, about 60 pages of dense text                                                                                          |
-| F-09 | History of recent analyses in the browser                     | planned |                                                                                                                                                                         |
+| F-09 | History of recent analyses in the browser                     | ✅      | `lib/history.ts`, `HistoryList`: the last 10 results in `localStorage`, validated again when read back; open one, remove one, or clear all                              |
 | F-10 | OCR for scans without a text layer                            | planned | today such pages are detected, reported, and marked for the model as unreadable                                                                                         |
 
 ## Quality of the AI output
@@ -162,7 +162,8 @@ npm run build          # typecheck and production build
 
 - **Unit tests** run in two Vitest projects. `shared` (Node) covers the schema validation the brief
   asks for, the money and date parsers, and the Worker's pipeline with stubbed models. `app`
-  (happy-dom) covers the components, the file checks, the text layout and the grounding.
+  (happy-dom) covers the components, the file checks, the text layout, the grounding and the
+  history, including a full or blocked browser storage.
 - **CI** runs on every pull request: lint, format, typecheck, tests and build; commit messages
   against Conventional Commits; a gitleaks scan of the full history. All three must pass before a
   merge.
@@ -217,6 +218,8 @@ CLAUDE.md            the rules AI agents follow in this repository
 - **Rate limiting is approximate.** Cloudflare counts requests per location, and its counters are
   eventually consistent, so a burst can get slightly more requests through than the limit.
 - **Password-protected PDFs** are refused with a message.
+- **The history stays in one browser.** It is kept in `localStorage`, so it does not follow the user
+  to another device, and clearing the site's data removes it.
 
 ## Decisions
 

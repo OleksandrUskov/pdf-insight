@@ -30,6 +30,13 @@ export function formatMoney(value: number, currency: string): string {
   }
 }
 
+/** "30 lis 2026, 16:40": when a result was saved, in the reader's time zone. */
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(iso),
+  )
+}
+
 const QUARTER_NUMERALS = ['I', 'II', 'III', 'IV']
 
 type DateItem = Analysis['dates'][number]
