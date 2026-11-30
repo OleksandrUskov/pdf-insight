@@ -205,6 +205,9 @@ npm run format:check   # Prettier
 npm run typecheck      # TypeScript strict, every project
 npm test               # Vitest
 npm run build          # typecheck and production build
+
+npx playwright install chromium                # once
+node e2e/live-check.ts <pdf> [url] [out-dir]   # end to end, on the live demo by default
 ```
 
 - **Unit tests** run in two Vitest projects. `shared` (Node) covers the schema validation the brief
@@ -214,15 +217,19 @@ npm run build          # typecheck and production build
 - **CI** runs on every pull request: lint, format, typecheck, tests and build; commit messages
   against Conventional Commits; a gitleaks scan of the full history. All three must pass before a
   merge.
-- **End to end:** the full flow on the live demo was run in Chromium with Playwright, 390 px and
-  1280 px wide: no console errors, no horizontal scrolling, 14.0–14.5 s from upload to result. It
-  is not part of CI, because it uses the real AI API and its free quota.
+- **End to end:** `e2e/live-check.ts` runs the whole flow in Chromium with Playwright, 360 px wide
+  through the file input and 1280 px wide with the PDF dropped outside the upload zone. It fails on
+  a console error, an error message, a page that scrolls sideways, or an amounts table that cannot
+  show every amount of the JSON, and saves a screenshot of each run. On the live demo with the test
+  contract: 17.5 s and 14.5 s from upload to result, the planted instruction reported on page 4,
+  page 11 read by OCR. It is not part of CI, because it uses the real AI API and its free quota.
 
 ## Project structure
 
 ```
 .github/workflows/   ci.yml: checks on every pull request · deploy.yml: GitHub Pages
 docs/decisions/      architecture decision records
+e2e/                 live-check.ts: the whole flow on the live demo in Chromium, not run in CI
 shared/              the contract between app and Worker: Zod schemas, money and date parsers,
                      detection of instructions aimed at the AI
 src/
