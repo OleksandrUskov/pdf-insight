@@ -1,4 +1,5 @@
 import type { AnalysisState, Fault } from '../hooks/useDocumentAnalysis'
+import { fallbackReasonText } from '../lib/display'
 
 interface FaultOption {
   fault: Fault
@@ -98,6 +99,12 @@ function LastRun({ state }: { state: AnalysisState }) {
         <dt>Czas po stronie serwera</dt>
         <dd>{seconds} s</dd>
       </div>
+      {state.result.meta.fallbackReason && (
+        <div>
+          <dt>Model zapasowy</dt>
+          <dd>{fallbackReasonText(state.result.meta.fallbackReason)}</dd>
+        </div>
+      )}
       {state.result.meta.parts && (
         <div>
           <dt>Części dokumentu</dt>

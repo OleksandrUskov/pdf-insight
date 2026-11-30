@@ -101,10 +101,12 @@ export function combineParts(
   }
 
   const metas = [...parts.map((part) => part.meta), merge.meta]
+  const reason = metas.find((item) => item.fallbackReason)?.fallbackReason
   const meta: AnalysisMeta = {
     // The weaker model is named whenever it answered for any part.
     provider: metas.some((item) => item.provider === 'workers-ai') ? 'workers-ai' : 'gemini',
     model: [...new Set(metas.map((item) => item.model))].join(', '),
+    ...(reason ? { fallbackReason: reason } : {}),
     attempts: Math.max(...metas.map((item) => item.attempts)),
     repairs: [...new Set(metas.flatMap((item) => item.repairs))],
     // The parts run at the same time, so the slowest of them and the merge make the wait.
