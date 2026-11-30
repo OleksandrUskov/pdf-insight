@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { DiagnosticsPanel } from './components/DiagnosticsPanel'
 import { DocumentWarnings } from './components/DocumentWarnings'
@@ -38,6 +39,14 @@ function statusText(state: AnalysisState): string {
   }
 }
 
+/** Whether keyboard focus is nowhere useful: on the page itself, or on a control just disabled. */
+function focusLost(): boolean {
+  const focused = document.activeElement
+  if (!focused || focused === document.body) return true
+  const control = focused instanceof HTMLButtonElement || focused instanceof HTMLInputElement
+  return control && focused.disabled
+}
+
 function EmptyState() {
   return (
     <section className="card empty-state" aria-labelledby="empty-title">
@@ -59,6 +68,17 @@ export function App() {
     })
   const busy =
     state.step === 'reading' || state.step === 'recognizing' || state.step === 'analyzing'
+  const statusRef = useRef<HTMLDivElement>(null)
+  const alertRef = useRef<HTMLDivElement>(null)
+  const freshResult = state.step === 'done' && state.savedAt === null
+
+  // The control that started a run is disabled or gone while it runs, so keyboard and screen
+  // reader users are taken to the status, then to the new result or to the error.
+  useEffect(() => {
+    if (busy && focusLost()) statusRef.current?.focus()
+    if (freshResult) document.getElementById('result-title')?.focus()
+    if (state.step === 'error') alertRef.current?.focus()
+  }, [busy, freshResult, state.step])
 
   return (
     <div className="page">
@@ -79,12 +99,17 @@ export function App() {
         />
         <PrivacyNotice />
 
-        <div role="status" className={busy ? 'status status--busy' : 'status'}>
+        <div
+          ref={statusRef}
+          role="status"
+          tabIndex={-1}
+          className={busy ? 'status status--busy' : 'status'}
+        >
           {statusText(state)}
         </div>
 
         {state.step === 'error' && (
-          <div role="alert" className="alert alert--error">
+          <div ref={alertRef} role="alert" tabIndex={-1} className="alert alert--error">
             <p>{state.message}</p>
             {state.canRetry && state.document && (
               <button
@@ -103,7 +128,8 @@ export function App() {
         {state.step === 'idle' && <EmptyState />}
 
         {state.step === 'done' && (
-          <>
+          // A different result mounts afresh: no «Skopiowano» or open table carried over from the last.
+          <Fragment key={state.run}>
             <DocumentWarnings
               pagesWithoutText={state.result.meta?.pagesWithoutText ?? []}
               ocrPages={state.result.meta?.ocrPages ?? []}
@@ -111,7 +137,7 @@ export function App() {
             />
             <ResultView result={state.result} />
             <JsonPreview result={state.result} />
-          </>
+          </Fragment>
         )}
 
         <HistoryList

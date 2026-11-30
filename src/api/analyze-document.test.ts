@@ -189,15 +189,17 @@ describe('recognizeScans', () => {
     const document = await recognizeScans(scanned)
 
     expect(document.pages.map((page) => page.source)).toEqual(['text', 'none', 'ocr'])
-    expect(document.pages.some((page) => page.image)).toBe(false)
+    // The page whose request failed keeps its image, so a retry can read it again.
+    expect(document.pages.map((page) => Boolean(page.image))).toEqual([false, true, false])
   })
 
-  it('treats an empty answer as a page it could not read', async () => {
+  it('treats an empty answer as a page it could not read, and does not ask again', async () => {
     worker.mockImplementation(() => Promise.resolve(ocrAnswer('  \n ')))
 
     const document = await recognizeScans(scanned)
 
     expect(document.pages.map((page) => page.source)).toEqual(['text', 'none', 'none'])
+    expect(document.pages.some((page) => page.image)).toBe(false)
   })
 
   it('reports each page read, and sends nothing for a document without scans', async () => {

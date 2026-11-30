@@ -32,6 +32,8 @@ export type AnalysisState =
       result: Analysis
       document: ExtractedDocument | null
       savedAt: string | null
+      /** The run that showed it: every result shown is a new run, even the same one opened twice. */
+      run: number
     }
   /**
    * `document` is kept when reading worked and only the analysis failed, so it can be retried.
@@ -94,9 +96,23 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
   // Each file starts a new run; a run that a newer file replaced must not overwrite its state.
   const currentRun = useRef(0)
 
+  /**
+   * Reads the scans of a document (F-10), then analyses it. A scan whose OCR request failed keeps
+   * its image, so a retry reads it again; the retry after any error starts here as well.
+   */
   const analyze = useCallback(
-    async (document: ExtractedDocument, run: number, fault?: Fault) => {
+    async (scanned: ExtractedDocument, run: number, fault?: Fault) => {
       const isCurrent = () => run === currentRun.current
+      const document = await recognizeScans(scanned, (done, total) => {
+        if (isCurrent()) setState({ step: 'recognizing', fileName: scanned.fileName, done, total })
+      })
+      if (!isCurrent()) return
+      if (!document.pages.some((page) => page.source !== 'none')) {
+        // Nothing to analyse: either OCR failed and can be tried again, or the scans hold no text.
+        const ocrFailed = document.pages.some((page) => page.image)
+        setState(ocrFailed ? analysisError('OCR_FAILED', document) : readError('no-text'))
+        return
+      }
       const characters = document.pages.reduce((sum, page) => sum + page.text.length, 0)
       if (characters > MAX_DOCUMENT_CHARS) {
         setState(analysisError('DOCUMENT_TOO_LONG', document))
@@ -104,6 +120,9 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
       }
 
       setState({ step: 'analyzing', document, progress: null })
+      // The parts of a long document answer independently: one that answers after another has
+      // failed must not bring back the progress and hide the error.
+      let settled = false
       let result: Analysis
       try {
         const serverFault = fault && !isClientFault(fault) ? fault : undefined
@@ -111,19 +130,21 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
         const { response, parts } = await analyzeText(toRequest(document, serverFault), {
           clientFault,
           onProgress: (progress) => {
-            if (isCurrent()) setState({ step: 'analyzing', document, progress })
+            if (isCurrent() && !settled) setState({ step: 'analyzing', document, progress })
           },
         })
+        settled = true
         if (!isCurrent()) return
         result = buildResult(response, document, new Date(), parts)
       } catch (error) {
+        settled = true
         if (!isCurrent()) return
         setState(
           analysisError(error instanceof ApiError ? error.problem : 'RESULT_INVALID', document),
         )
         return
       }
-      setState({ step: 'done', result, document, savedAt: null })
+      setState({ step: 'done', result, document, savedAt: null, run })
       // Outside the try: a failure to save the result must not turn it into an analysis error.
       onResult?.(result)
     },
@@ -136,7 +157,14 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
       const isCurrent = () => run === currentRun.current
 
       setState({ step: 'reading', fileName: file.name, pagesRead: 0, pageCount: null })
-      const problem = await checkFile(file)
+      let problem: Awaited<ReturnType<typeof checkFile>>
+      try {
+        problem = await checkFile(file)
+      } catch {
+        // The browser could not read the file at all: moved, deleted or still in the cloud.
+        if (isCurrent()) setState(readError('unreadable'))
+        return
+      }
       if (!isCurrent()) return
       if (problem) {
         setState(readError(problem, file))
@@ -163,14 +191,6 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
         return
       }
       if (!isCurrent()) return
-      document = await recognizeScans(document, (done, total) => {
-        if (isCurrent()) setState({ step: 'recognizing', fileName: file.name, done, total })
-      })
-      if (!isCurrent()) return
-      if (!document.pages.some((page) => page.source !== 'none')) {
-        setState(readError('no-text'))
-        return
-      }
       await analyze(document, run, fault)
     },
     [analyze],
@@ -197,8 +217,8 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
 
   /** Shows a saved result as it was, without reading the PDF or calling the AI again. */
   const showSaved = useCallback((entry: HistoryEntry) => {
-    currentRun.current++
-    setState({ step: 'done', result: entry.analysis, document: null, savedAt: entry.savedAt })
+    const run = ++currentRun.current
+    setState({ step: 'done', result: entry.analysis, document: null, savedAt: entry.savedAt, run })
   }, [])
 
   return {

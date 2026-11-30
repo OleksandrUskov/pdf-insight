@@ -16,7 +16,8 @@ export function readProblemMessage(problem: ReadProblem, file?: File): string {
     case 'empty':
       return 'Ten plik jest pusty.'
     case 'too-large':
-      return `Plik ma ${file ? formatMegabytes(file.size) : 'ponad 10 MB'}, a limit to ${formatMegabytes(MAX_FILE_SIZE_BYTES)}.`
+      // Rounded up: a file just over the limit must not read as exactly the limit.
+      return `Plik ma ${file ? formatMegabytes(file.size, 'up') : 'ponad 10 MB'}, a limit to ${formatMegabytes(MAX_FILE_SIZE_BYTES)}.`
     case 'not-pdf-content':
       return 'Plik ma rozszerzenie .pdf, ale w środku nie jest dokumentem PDF.'
     case 'password-protected':

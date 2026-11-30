@@ -144,14 +144,17 @@ h3 {
   display: none;
 }
 
+/* Both carry the file name, which can be one long word: it wraps instead of widening the page. */
 .status {
   color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 
 .alert {
   margin: 0;
   padding: 0.75rem var(--space);
   border-radius: var(--radius);
+  overflow-wrap: anywhere;
 }
 
 .alert--error {

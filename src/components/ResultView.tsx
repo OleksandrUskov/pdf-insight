@@ -53,17 +53,20 @@ function ContextCell({
   context,
   source,
   page,
+  language,
 }: {
   context: string
   source?: string
   page?: number | null
+  /** The document's language: the description and the quote are written in it. */
+  language: string
 }) {
   const where: string[] = []
   if (source) where.push(`„${source}”`)
   // A no-break space: «str.» never ends a line with its number on the next one.
   if (page) where.push(`str.\u00a0${String(page)}`)
   return (
-    <td>
+    <td lang={language}>
       {context}
       {where.length > 0 && <span className="source">{where.join(' · ')}</span>}
     </td>
@@ -147,9 +150,11 @@ export function ResultView({ result }: { result: Analysis }) {
 
       <section className="card" aria-labelledby="summary-title">
         <h2 id="summary-title">Podsumowanie</h2>
-        <p className="summary">{result.summary}</p>
+        <p className="summary" lang={document.language}>
+          {result.summary}
+        </p>
         <h3>Najważniejsze punkty</h3>
-        <ul className="key-points">
+        <ul className="key-points" lang={document.language}>
           {result.keyPoints.map((point) => (
             <li key={point}>{point}</li>
           ))}
@@ -162,7 +167,7 @@ export function ResultView({ result }: { result: Analysis }) {
           <div>
             <h3>Organizacje</h3>
             {result.entities.organizations.length > 0 ? (
-              <ul>
+              <ul lang={document.language}>
                 {result.entities.organizations.map((name) => (
                   <li key={name}>{name}</li>
                 ))}
@@ -174,7 +179,7 @@ export function ResultView({ result }: { result: Analysis }) {
           <div>
             <h3>Osoby</h3>
             {result.entities.people.length > 0 ? (
-              <ul>
+              <ul lang={document.language}>
                 {result.entities.people.map((name) => (
                   <li key={name}>{name}</li>
                 ))}
@@ -194,7 +199,12 @@ export function ResultView({ result }: { result: Analysis }) {
             rows={result.amounts.map((amount) => (
               <tr key={`${String(amount.value)}-${amount.currency}-${amount.context}`}>
                 <td className="nowrap">{formatMoney(amount.value, amount.currency)}</td>
-                <ContextCell context={amount.context} source={amount.source} page={amount.page} />
+                <ContextCell
+                  context={amount.context}
+                  source={amount.source}
+                  page={amount.page}
+                  language={document.language}
+                />
               </tr>
             ))}
           />
@@ -211,7 +221,12 @@ export function ResultView({ result }: { result: Analysis }) {
             rows={result.dates.map((item) => (
               <tr key={`${item.date}-${item.context}`}>
                 <td className="nowrap">{formatDate(item.date, item.precision)}</td>
-                <ContextCell context={item.context} source={item.source} page={item.page} />
+                <ContextCell
+                  context={item.context}
+                  source={item.source}
+                  page={item.page}
+                  language={document.language}
+                />
               </tr>
             ))}
           />
@@ -223,7 +238,7 @@ export function ResultView({ result }: { result: Analysis }) {
       {result.keywords.length > 0 && (
         <section className="card" aria-labelledby="keywords-title">
           <h2 id="keywords-title">Słowa kluczowe</h2>
-          <ul className="chips">
+          <ul className="chips" lang={document.language}>
             {result.keywords.map((keyword) => (
               <li key={keyword}>{keyword}</li>
             ))}
@@ -236,7 +251,8 @@ export function ResultView({ result }: { result: Analysis }) {
           Analiza: {meta.model}, {countOf(meta.attempts, ATTEMPT_FORMS)},{' '}
           {(meta.durationMs / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s.
           {meta.parts && ` Długi dokument: przeanalizowano go w ${String(meta.parts)} częściach.`}
-          {meta.fallbackReason &&
+          {meta.provider === 'workers-ai' &&
+            meta.fallbackReason &&
             ` Odpowiedział model zapasowy, ${fallbackReasonText(meta.fallbackReason)}.`}
         </p>
       )}

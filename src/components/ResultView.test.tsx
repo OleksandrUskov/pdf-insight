@@ -112,4 +112,71 @@ describe('ResultView', () => {
     rerender(<ResultView result={{ ...briefExample, meta: { ...meta, attempts: 5 } }} />)
     expect(screen.getByText(/5 prób,/)).toBeInTheDocument()
   })
+
+  it('marks what is written in the document’s language with that language', () => {
+    const english = { ...briefExample, document: { ...briefExample.document, language: 'en' } }
+    render(<ResultView result={{ ...english, summary: 'The agreement sets the terms.', meta }} />)
+
+    expect(screen.getByText('The agreement sets the terms.')).toHaveAttribute('lang', 'en')
+    expect(screen.getByText('serwis').closest('[lang]')).toHaveAttribute('lang', 'en')
+    expect(screen.getByText('wynagrodzenie').closest('td')).toHaveAttribute('lang', 'en')
+    expect(screen.getByRole('heading', { name: 'Podsumowanie' }).closest('[lang]')).toBeNull()
+  })
+
+  it('says the fallback model answered only when it did, and why', () => {
+    const fallback = { ...meta, fallbackReason: 'timeout' as const }
+    const { rerender } = render(
+      <ResultView result={{ ...briefExample, meta: { ...fallback, provider: 'workers-ai' } }} />,
+    )
+    expect(
+      screen.getByText(/Odpowiedział model zapasowy, bo Gemini nie odpowiedziało na czas\./),
+    ).toBeInTheDocument()
+
+    // The second Gemini model answered: no fallback model was asked.
+    rerender(
+      <ResultView
+        result={{ ...briefExample, meta: { ...fallback, model: 'gemini-3.1-flash-lite' } }}
+      />,
+    )
+    expect(screen.queryByText(/model zapasowy/)).not.toBeInTheDocument()
+  })
+
+  it('warns about a summary sentence with an amount the document does not have, and about dropped items', () => {
+    render(
+      <ResultView
+        result={{
+          ...briefExample,
+          meta: {
+            ...meta,
+            unverifiedSentences: ['Wartość umowy wynosi 1 PLN.'],
+            dropped: [
+              { field: 'amounts', value: '99 000 zł', reason: 'not found in the document' },
+              { field: 'dates', value: 'wkrótce', reason: 'not a date' },
+            ],
+          },
+        }}
+      />,
+    )
+    const warnings = screen.getByRole('list', { name: 'Uwagi do analizy' })
+
+    expect(warnings).toHaveTextContent(
+      'To zdanie podaje kwotę, której nie znaleziono w dokumencie: „Wartość umowy wynosi 1 PLN.”',
+    )
+    expect(warnings).toHaveTextContent('nie znaleziono w tekście dokumentu: „99 000 zł”')
+    expect(warnings).toHaveTextContent('nie udało się odczytać: „wkrótce”')
+  })
+
+  it('writes an amount in another currency with that currency', () => {
+    render(
+      <ResultView
+        result={{
+          ...briefExample,
+          amounts: [{ value: 8600, currency: 'EUR', context: 'licencja', source: '8 600 EUR' }],
+          meta,
+        }}
+      />,
+    )
+
+    expect(screen.getByText(/8600,00\s€/)).toBeInTheDocument()
+  })
 })
