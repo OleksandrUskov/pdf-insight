@@ -7,8 +7,9 @@ Upload a PDF and get a 3–5 sentence summary in the document's own language, pl
 (parties, amounts, dates, key points) as JSON in a fixed schema.
 
 **Live demo: https://oleksandruskov.github.io/pdf-insight/**. Drop a PDF and the result appears in
-about 15 seconds; the 12-page test contract from the brief, its scanned page included, takes
-12–18 s from upload to the rendered result.
+seconds: 2–5 s for a one-page invoice, report or protocol. The 12-page test contract from the
+brief, its scanned page included, took 12–18 s from upload to the rendered result in eight of nine
+live runs, and 29.7 s in one.
 
 ![PDF Insight showing the analysis of the test contract](docs/images/result.png)
 
@@ -243,9 +244,9 @@ node e2e/live-check.ts <pdf> [url] [out-dir]   # end to end, on the live demo by
 - **End to end:** `e2e/live-check.ts` runs the whole flow in Chromium with Playwright, 360 px wide
   through the file input and 1280 px wide with the PDF dropped outside the upload zone. It fails on
   a console error, an error message, a page that scrolls sideways, or an amounts table that cannot
-  show every amount of the JSON, and saves a screenshot of each run. On the live demo with the test
-  contract: 17.5 s and 14.5 s from upload to result, the planted instruction reported on page 4,
-  page 11 read by OCR. It is not part of CI, because it uses the real AI API and its free quota.
+  show every amount of the JSON, and saves a screenshot of each run. Its last run on the live demo
+  with the test contract: 16.5 s at both widths, the planted instruction reported on page 4, page
+  11 read by OCR. It is not part of CI, because it uses the real AI API and its free quota.
 
 ## Project structure
 
