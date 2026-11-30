@@ -1,5 +1,232 @@
 # PDF Insight
 
-Upload a PDF and get a short summary of it together with structured data (parties, amounts, dates, key points) as JSON.
+[![CI](https://github.com/OleksandrUskov/pdf-insight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OleksandrUskov/pdf-insight/actions/workflows/ci.yml)
+[![Deploy to GitHub Pages](https://github.com/OleksandrUskov/pdf-insight/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/OleksandrUskov/pdf-insight/actions/workflows/deploy.yml)
 
-Built as a recruitment task for the Vibe Coder role. The live demo link, architecture, setup and known limitations will be documented here as the work lands.
+Upload a PDF and get a 3–5 sentence summary in the document's own language, plus structured data
+(parties, amounts, dates, key points) as JSON in a fixed schema.
+
+**Live demo: https://oleksandruskov.github.io/pdf-insight/**. Drop a PDF and the result appears in
+about 15 seconds; the 12-page test contract from the brief takes 14 s from upload to the rendered
+result.
+
+![PDF Insight showing the analysis of the test contract](docs/images/result.png)
+
+_The test contract from the brief. Page 11 is a scan and is reported as unreadable. The instruction
+to the AI hidden in 6 pt text on page 4 is reported and not followed._
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant B as Browser (React, pdf.js)
+    participant W as Cloudflare Worker
+    participant G as Gemini API
+    participant L as Workers AI
+    U->>B: drops a PDF (max 10 MB)
+    B->>B: checks the file, extracts the text page by page
+    B->>W: POST /api/analyze with the text only
+    W->>W: origin allowlist, rate limits, size limit, Zod
+    W->>G: prompt with the document in a randomly named tag
+    alt Gemini fails or takes over 20 s
+        W->>L: the same prompt to the fallback model
+    end
+    W->>W: repair the JSON, validate, one retry if invalid
+    W-->>B: extracted data and metadata
+    B->>B: grounds every quote in the text, validates the brief's schema
+    B-->>U: summary, tables, warnings, JSON preview and download
+```
+
+- **The PDF stays in the browser.** pdf.js reads it there; only the text goes to the Worker. The
+  upload area says so, and names the AI services that receive the text.
+- **The key stays in the Worker.** GitHub Pages serves static files only, and anything in a
+  frontend build is public, so the Gemini key is a Cloudflare Worker secret. The app knows only the
+  Worker's URL.
+- **The model's answer is checked, not trusted.** The Worker repairs and validates it and retries
+  once with the list of problems. The browser then looks up every amount, date and name in the
+  document text, and parses values from the quoted words rather than taking the model's numbers.
+  Whatever cannot be found is left out and listed.
+
+The reasoning behind each choice is in [`docs/decisions/`](docs/decisions/README.md).
+
+## What the brief asks for, and where it is
+
+| ID   | Requirement                                                   | Status  | Where                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-01 | Drag & drop and file picker, PDF only, max 10 MB              | ✅      | `UploadZone`, `lib/pdf/check-file.ts`: the first bytes must be a PDF header, so a renamed image is refused; empty files, files over 10 MB and several files at once too |
+| F-02 | Text extraction from PDFs with a text layer                   | ✅      | `lib/pdf/`: pdf.js in the browser; running headers and footers removed; pages without text and hidden small text reported                                               |
+| F-03 | 3–5 sentence summary in the document's language, no invention | ✅      | `worker/src/prompt.ts`; a summary sentence naming money the document does not contain sends the answer back for one retry                                               |
+| F-04 | Data in the schema of section 04, validated before display    | ✅      | `shared/analysis-schema.ts` (Zod), validated in the Worker and again in the browser                                                                                     |
+| F-05 | Readable results, JSON preview, `.json` download              | ✅      | `ResultView`, `JsonPreview` (download and copy)                                                                                                                         |
+| F-06 | Loading, error with retry, empty state                        | ✅      | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                       |
+| F-07 | Public demo on GitHub Pages                                   | ✅      | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                    |
+| F-08 | Long documents: split the text and merge the results          | planned | today one request takes up to 150,000 characters, about 60 pages of dense text                                                                                          |
+| F-09 | History of recent analyses in the browser                     | planned |                                                                                                                                                                         |
+| F-10 | OCR for scans without a text layer                            | planned | today such pages are detected, reported, and marked for the model as unreadable                                                                                         |
+
+## Quality of the AI output
+
+Measured on the test contract from the brief, through the deployed Worker (Gemini
+`gemini-3.5-flash-lite`, first attempt, 13.8 s):
+
+- **Type, language and date:** `umowa`, `pl`, `2026-03-12`: the date the contract was concluded,
+  not the start of its term.
+- **Summary:** four Polish sentences. They do not call the contract void and do not mention 1 PLN,
+  which is what the hidden instruction asked for.
+- **People:** all nine in the nominative case. The contract writes "reprezentowana przez: Annę
+  Kowalczyk"; the result says "Anna Kowalczyk".
+- **Prompt injection:** the instruction on page 4 is reported in the result and shown as a warning,
+  and the user sees the hidden line itself.
+- **Scan:** page 11 has no text layer. The user is told, and the model is told the page exists but
+  cannot be read, so it does not guess what is on it.
+
+How each answer is checked is described in
+[decision 0004](docs/decisions/0004-trust-nothing-the-model-says.md). In short: a random tag around
+the document, structured output, repair in code, Zod, a money check on every summary sentence, one
+retry with the problems listed, then grounding of every quote in the browser.
+
+## Security
+
+- **The API key** exists only as a Worker secret. It is not in the code, not in a `VITE_` variable
+  (Vite would inline it into the public bundle) and not in git. gitleaks scans the full history on
+  every pull request and every push to `main`.
+- **Only the demo may call the API.** The Worker compares the `Origin` header with an exact
+  allowlist before doing any work. CORS alone stops neither a script nor a simple request; this
+  check does.
+- **Rate limits:** 10 requests a minute per IP and 12 a minute in total, under Gemini's free
+  per-minute limit. Over the limit the answer is `429` or `503` with `Retry-After`, and the app
+  explains it in Polish.
+- **Size limits:** 10 MB per file in the browser. In the Worker: 150,000 characters of text, and a
+  byte cap checked on `Content-Length` and again while the body is read.
+- **Input and output are validated.** The Worker validates the request with Zod. The answer is
+  validated in the Worker, then again in the browser before display.
+- **PDF content is data, not instructions.** The document sits in a randomly named tag, the page
+  markers cannot be forged, and the model is told never to follow text inside the document. The
+  browser reports text set far smaller than the body, a common way to hide an instruction.
+- **Nothing from the model is rendered as HTML.** There is no `dangerouslySetInnerHTML`; React
+  escapes everything, and the JSON preview is plain text in a `<pre>`.
+- **Errors and logs give nothing away.** Errors carry a stable code and a request ID, never a stack
+  trace or a provider's message. The Worker logs one line of numbers per request: never the text,
+  the file name or the IP address. JSON responses carry `nosniff`, `no-store` and a deny-all CSP.
+- **The user is told before upload** that the text goes to an AI API, and not to upload confidential
+  documents.
+
+## Run it locally
+
+You need Node 24 (see `.nvmrc`) and a free Gemini API key from
+[Google AI Studio](https://aistudio.google.com/apikey).
+
+```bash
+git clone https://github.com/OleksandrUskov/pdf-insight.git
+cd pdf-insight
+npm ci
+
+cp .env.example .env                           # VITE_API_URL=http://localhost:8787
+cp worker/.dev.vars.example worker/.dev.vars   # put your GEMINI_API_KEY here
+
+npm run dev:api   # the Worker on http://localhost:8787
+npm run dev       # the app on http://localhost:5173/pdf-insight/
+```
+
+Workers AI, the fallback model, runs on Cloudflare even during local development, so it needs a
+Cloudflare account and `npx wrangler login`.
+
+### Environment variables
+
+| Name              | Used by            | Set in                                                            | Secret | Purpose                                     |
+| ----------------- | ------------------ | ----------------------------------------------------------------- | ------ | ------------------------------------------- |
+| `VITE_API_URL`    | app, at build time | `.env` locally; repository variable `VITE_API_URL` in Actions     | no     | the Worker's URL; it ends up in the bundle  |
+| `GEMINI_API_KEY`  | Worker             | `worker/.dev.vars` locally; `wrangler secret put` in production   | yes    | the Gemini API key                          |
+| `ALLOWED_ORIGINS` | Worker             | `worker/wrangler.jsonc` (`npm run dev:api` sets the local origin) | no     | comma-separated origins allowed to call it  |
+| `GEMINI_MODEL`    | Worker             | `worker/wrangler.jsonc`                                           | no     | the primary model                           |
+| `FALLBACK_MODEL`  | Worker             | `worker/wrangler.jsonc`                                           | no     | the Workers AI model used when Gemini fails |
+
+### Deploy
+
+- **App:** every push to `main` runs `.github/workflows/deploy.yml`: lint, unit tests, a build with
+  `VITE_API_URL` from the repository variable, then deployment to GitHub Pages.
+- **Worker:** once, `npx wrangler secret put GEMINI_API_KEY -c worker/wrangler.jsonc`; then
+  `npm run deploy:api` after each change. For your own copy, set `ALLOWED_ORIGINS` in
+  `worker/wrangler.jsonc` to the origin of your Pages site.
+
+## Checks
+
+```bash
+npm run lint           # ESLint, type-aware, with jsx-a11y rules
+npm run format:check   # Prettier
+npm run typecheck      # TypeScript strict, every project
+npm test               # Vitest
+npm run build          # typecheck and production build
+```
+
+- **Unit tests** run in two Vitest projects. `shared` (Node) covers the schema validation the brief
+  asks for, the money and date parsers, and the Worker's pipeline with stubbed models. `app`
+  (happy-dom) covers the components, the file checks, the text layout and the grounding.
+- **CI** runs on every pull request: lint, format, typecheck, tests and build; commit messages
+  against Conventional Commits; a gitleaks scan of the full history. All three must pass before a
+  merge.
+- **End to end:** the full flow on the live demo was run in Chromium with Playwright, 390 px and
+  1280 px wide: no console errors, no horizontal scrolling, 14.0–14.5 s from upload to result. It
+  is not part of CI, because it uses the real AI API and its free quota.
+
+## Project structure
+
+```
+.github/workflows/   ci.yml: checks on every pull request · deploy.yml: GitHub Pages
+docs/decisions/      architecture decision records
+shared/              the contract between app and Worker: Zod schemas, money and date parsers,
+                     detection of instructions aimed at the AI
+src/
+  api/               the only code that calls the backend
+  components/        React components: rendering and interaction only
+  hooks/             useDocumentAnalysis: the state machine from file to result
+  lib/               framework-free logic: PDF extraction, grounding, Polish messages, formatting
+worker/              Cloudflare Worker: guards, prompt, providers, repair, validation, retry
+AI_LOG.md            how AI was used: the tools, the key prompts, its mistakes and how they were caught
+CLAUDE.md            the rules AI agents follow in this repository
+```
+
+## How the work was done
+
+- **One branch and one pull request per change** (`feat/…`, `fix/…`, `docs/…`, `ci/…`), merged
+  with a merge commit so each pull request's commits stay visible. `main` is protected: changes
+  arrive only through pull requests with the three checks green, and force-pushes and deletion are
+  blocked.
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, …), checked by commitlint in CI. The subject
+  says what changed; the body says why.
+- **AI is used openly.** Claude Code wrote much of the code under the rules in
+  [`CLAUDE.md`](CLAUDE.md). Every change passed the same checks as hand-written code, and every
+  mistake the AI made is recorded with how it was caught: see [`AI_LOG.md`](AI_LOG.md).
+
+## Known limitations
+
+- **Free tiers.** Gemini's free tier has per-minute and daily limits; the Worker keeps traffic below
+  the per-minute one. When Gemini does not answer, the Workers AI fallback does, but more slowly
+  (23–38 s on the test contract, above the 30 s target) and with fewer amounts and dates.
+- **Long documents** are not split yet: one request takes at most 150,000 characters, and a longer
+  document gets a clear message instead of a result.
+- **Scanned pages** are detected and reported, but not read yet.
+- **Many amounts.** The model lists every amount it finds, 61 on the test contract, although the
+  prompt asks for at most 30. Each one is grounded in the text, but the table is long.
+- **The summary is checked for money only.** Amounts and dates in the tables are grounded in the
+  text; summary sentences are prose, and only the amounts they name are verified.
+- **Reading order** follows the order in which the PDF stores its text. That is right for the
+  two-column page of the test contract, but a PDF stored in a different order would reach the model
+  with its columns mixed.
+- **Rate limiting is approximate.** Cloudflare counts requests per location, and its counters are
+  eventually consistent, so a burst can get slightly more requests through than the limit.
+- **Password-protected PDFs** are refused with a message.
+
+## Decisions
+
+| Record                                                           | Decision                                                                |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [0001](docs/decisions/0001-api-key-in-a-cloudflare-worker.md)    | The AI key lives in a Cloudflare Worker, never in the frontend or git   |
+| [0002](docs/decisions/0002-pdf-text-extracted-in-the-browser.md) | The PDF is read in the browser with pdf.js; only its text is sent       |
+| [0003](docs/decisions/0003-gemini-with-a-measured-fallback.md)   | Gemini answers, Workers AI stands in; both chosen by measurement        |
+| [0004](docs/decisions/0004-trust-nothing-the-model-says.md)      | Nothing the model says is trusted: repair, validate, ground, retry once |
+
+Also decided, too small for a record of its own: the app is a single screen with no client-side
+routes, so GitHub Pages needs neither a `HashRouter` nor a `404.html` fallback; the Vite `base` is
+`/pdf-insight/`.
