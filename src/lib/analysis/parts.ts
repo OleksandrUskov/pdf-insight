@@ -16,8 +16,9 @@ const charsOf = (pages: readonly RequestPage[]) =>
 
 /**
  * Splits the pages into parts of similar size, never inside a page, keeping their order. A
- * document that fits in one part is returned whole. Null when the document cannot be split within
- * the limits: too many parts, or a part longer than one request may carry.
+ * document that fits in one part is returned whole. It takes as many parts as PART_CHARS asks
+ * for, or more, up to MAX_PARTS, while the largest part is still longer than one request may
+ * carry. Null when no split within those limits exists.
  */
 export function splitIntoParts(
   pages: readonly RequestPage[],
@@ -26,23 +27,63 @@ export function splitIntoParts(
   const total = charsOf(pages)
   if (total <= partChars) return [[...pages]]
 
-  const count = Math.ceil(total / partChars)
-  if (count > MAX_PARTS) return null
-
-  // Each page goes to the part its middle falls into. The parts come out in order and of about
-  // equal size, and there are never more of them than needed: cutting greedily at a target size
-  // would leave a crumb of a last part when the pages do not add up evenly.
-  const target = total / count
-  const parts: RequestPage[][] = Array.from({ length: count }, () => [])
-  let before = 0
-  for (const page of pages) {
-    const index = Math.min(count - 1, Math.floor((before + page.text.length / 2) / target))
-    parts[index]?.push(page)
-    before += page.text.length
+  for (let count = Math.ceil(total / partChars); count <= MAX_PARTS; count++) {
+    const largest = smallestLargestPart(pages, count)
+    if (largest <= MAX_REQUEST_CHARS) return fillInOrder(pages, largest)
   }
+  return null
+}
 
-  const filled = parts.filter((part) => part.length > 0)
-  return filled.every((part) => charsOf(part) <= MAX_REQUEST_CHARS) ? filled : null
+/** How many parts filling them in page order makes, when no part may pass `limit` characters. */
+function partsNeeded(pages: readonly RequestPage[], limit: number): number {
+  let parts = 1
+  let filled = 0
+  for (const page of pages) {
+    if (filled + page.text.length > limit) {
+      parts++
+      filled = 0
+    }
+    filled += page.text.length
+  }
+  return parts
+}
+
+/**
+ * The smallest size the largest part can have when the pages go into at most `count` parts, in
+ * order. Binary search over that size: filling the parts in page order shows whether a size is
+ * enough, and a larger size never needs more parts. A size picked from the average, as a target,
+ * can put two long pages together and pass the request limit while a valid split exists.
+ */
+function smallestLargestPart(pages: readonly RequestPage[], count: number): number {
+  let low = Math.max(...pages.map((page) => page.text.length))
+  let high = charsOf(pages)
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (partsNeeded(pages, middle) <= count) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
+/**
+ * The parts themselves: pages in order, a new part when the next page would pass `limit`. The
+ * limit is never below the longest page, so no part is left empty.
+ */
+function fillInOrder(pages: readonly RequestPage[], limit: number): RequestPage[][] {
+  const parts: RequestPage[][] = []
+  let current: RequestPage[] = []
+  let filled = 0
+  for (const page of pages) {
+    if (filled + page.text.length > limit) {
+      parts.push(current)
+      current = []
+      filled = 0
+    }
+    current.push(page)
+    filled += page.text.length
+  }
+  parts.push(current)
+  return parts
 }
 
 /** The language most parts are written in; on a tie, the language of the earliest of them. */

@@ -1,4 +1,4 @@
-import { GEMINI_DOWN_PER_DAY, MAX_DOCUMENT_CHARS } from '../../shared/api'
+import { GEMINI_DOWN_PER_DAY, MAX_DOCUMENT_CHARS, MAX_REQUEST_CHARS } from '../../shared/api'
 import type { ApiProblem } from '../api/analyze-document'
 import { formatNumber } from './format'
 
@@ -61,6 +61,11 @@ export function analysisProblemMessage(problem: AnalysisProblem): ProblemMessage
     case 'DOCUMENT_TOO_LONG':
       return {
         message: `Ten dokument jest zbyt długi do analizy (limit to ${formatNumber(MAX_DOCUMENT_CHARS)} znaków tekstu).`,
+        canRetry: false,
+      }
+    case 'PAGES_TOO_LONG':
+      return {
+        message: `Strony tego dokumentu mają tyle tekstu, że nie da się go podzielić na części do analizy (najwyżej ${formatNumber(MAX_REQUEST_CHARS)} znaków w jednej części).`,
         canRetry: false,
       }
     case 'NO_API_URL':

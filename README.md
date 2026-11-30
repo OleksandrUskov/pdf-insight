@@ -287,10 +287,12 @@ CLAUDE.md            the rules AI agents follow in this repository
   answered. An outage that Gemini reports with an error leaves the fallback nearly all of the
   request's 50 s; if both Gemini models hang until their own limits run out (20 s, then 15 s), it
   has 15 s left, usually too little, and the app shows a timeout with a retry button.
-- **Long documents** are limited to 150,000 characters (six parts). The merged summary sees the
-  parts only through their own summaries, so a fact that a part's summary left out cannot reach
-  it; the tables do not have this limit. If one part fails even after the retry and the fallback,
-  the whole analysis fails with a message and a retry button.
+- **Long documents** are limited to 150,000 characters (six parts). A page is never split, so a
+  document whose pages hold so much text that no split keeps each part under 30,000 characters,
+  such as one page of more than 30,000, is refused with a message that says so. The merged summary
+  sees the parts only through their own summaries, so a fact that a part's summary left out cannot
+  reach it; the tables do not have this limit. If one part fails even after the retry and the
+  fallback, the whole analysis fails with a message and a retry button.
 - **Scanned pages:** at most five per document are read by OCR, and only by Gemini: the fallback
   model does not take images. A page OCR cannot read is reported, and the model is told it exists.
 - **Many amounts.** The model lists every amount it finds, 45–65 on the test contract, although

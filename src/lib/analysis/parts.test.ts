@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_PARTS,
   MAX_REQUEST_CHARS,
+  PART_CHARS,
   type AnalyzeResponse,
   type MergeResponse,
   type RequestPage,
@@ -20,6 +21,9 @@ const pagesOf = (...sizes: number[]) => sizes.map((chars, index) => page(index +
 const numbers = (parts: RequestPage[][] | null) =>
   parts?.map((part) => part.map(({ page }) => page))
 
+const sizes = (parts: RequestPage[][] | null) =>
+  parts?.map((part) => part.reduce((sum, { text }) => sum + text.length, 0))
+
 describe('splitIntoParts', () => {
   it('keeps a document that fits in one part whole', () => {
     expect(numbers(splitIntoParts(pagesOf(10, 20, 30), 100))).toEqual([[1, 2, 3]])
@@ -37,13 +41,50 @@ describe('splitIntoParts', () => {
   it('does not leave a crumb when a document is just over the limit', () => {
     const parts = splitIntoParts(pagesOf(10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10), 100)
 
-    expect(parts?.map((part) => part.length)).toEqual([5, 6])
+    expect(parts?.map((part) => part.length)).toEqual([6, 5])
   })
 
   it('keeps pages without text in their place, so the model is told they exist', () => {
     const pages = [page(1, 60), { page: 2, text: '', source: 'none' as const }, page(3, 60)]
 
-    expect(numbers(splitIntoParts(pages, 100))).toEqual([[1], [2, 3]])
+    expect(numbers(splitIntoParts(pages, 100))).toEqual([[1, 2], [3]])
+  })
+
+  it(`uses all ${String(MAX_PARTS)} parts for a document of ${String(MAX_PARTS)} full parts`, () => {
+    const parts = splitIntoParts(pagesOf(...Array<number>(MAX_PARTS).fill(PART_CHARS)))
+
+    expect(sizes(parts)).toEqual(Array<number>(MAX_PARTS).fill(PART_CHARS))
+  })
+
+  it('splits dense pages that a size picked from the average would put over the request limit', () => {
+    // 13 pages, 75,000 characters: the earlier rule put five pages, 30,500 characters, together.
+    // In three parts the largest cannot be under 28,500: with less, the last part takes 29,500.
+    const pages = pagesOf(
+      5000,
+      6000,
+      5500,
+      5000,
+      7000,
+      5000,
+      6500,
+      5500,
+      6500,
+      4500,
+      5000,
+      7000,
+      6500,
+    )
+    const parts = splitIntoParts(pages)
+
+    expect(numbers(parts)?.flat()).toEqual(pages.map(({ page }) => page))
+    expect(sizes(parts)).toEqual([28_500, 28_000, 18_500])
+  })
+
+  it('takes one more part when the parts PART_CHARS asks for would pass the request limit', () => {
+    // Two parts would need 32,000 characters in one of them; three need 18,000 at most.
+    expect(sizes(splitIntoParts(pagesOf(16_000, 16_000, 16_000, 2_000)))).toEqual([
+      16_000, 16_000, 18_000,
+    ])
   })
 
   it('makes no empty part when one page is longer than a whole part', () => {
@@ -56,7 +97,7 @@ describe('splitIntoParts', () => {
   })
 
   it('gives up on a single page longer than one request may carry', () => {
-    expect(splitIntoParts(pagesOf(MAX_REQUEST_CHARS + 1, 10), 100)).toBeNull()
+    expect(splitIntoParts(pagesOf(MAX_REQUEST_CHARS + 1, 10))).toBeNull()
   })
 })
 
