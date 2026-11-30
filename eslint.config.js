@@ -31,6 +31,11 @@ export default defineConfig([
       // The brief forbids both; make them errors, not warnings.
       'no-console': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
+      // A region that scrolls, as the JSON preview does, may take focus so the keyboard scrolls it.
+      'jsx-a11y-x/no-noninteractive-tabindex': [
+        'error',
+        { tags: [], roles: ['tabpanel', 'region'], allowExpressionValues: true },
+      ],
     },
   },
   {
