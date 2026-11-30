@@ -55,6 +55,7 @@ describe('ResultView', () => {
     )
 
     const amount = screen.getByText('„12 500,00 zł netto” · str. 3')
+    expect(amount.textContent).toContain('str.\u00a03')
     expect(amount.closest('td')).toHaveTextContent(/^wynagrodzenie/)
     expect(screen.getByText('„1 października”').closest('td')).toHaveTextContent(
       /^termin płatności/,
