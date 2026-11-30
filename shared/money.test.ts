@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { moneyMentions, normalizeCurrency, parseAmount } from './money'
+import { isBareFigure, moneyMentions, normalizeCurrency, parseAmount } from './money'
+
+describe('isBareFigure', () => {
+  it.each(['55 350,00', '12 730,50', '2,5 mln', '1 234 567,89', ' 840 '])(
+    'sees "%s" as a figure standing alone, as a table cell is written',
+    (quote) => {
+      expect(isBareFigure(quote)).toBe(true)
+    },
+  )
+
+  it.each(['10 MB', '360 px', '30 sekund', '0,2%', '120 użytkowników', 'Razem 55 350,00'])(
+    'sees "%s" as more than a figure',
+    (quote) => {
+      expect(isBareFigure(quote)).toBe(false)
+    },
+  )
+})
 
 describe('parseAmount', () => {
   it.each([

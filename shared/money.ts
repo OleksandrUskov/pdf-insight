@@ -91,6 +91,17 @@ export function parseAmount(quote: string): ParsedAmount | null {
     : null
 }
 
+/**
+ * Is the quote a figure standing alone ("55 350,00", "2,5 mln")? That is how a table cell is
+ * written when the table states its currency once. Only such a quote may take the currency the
+ * model read from the table: "10 MB" or "360 px" is a number with a unit, not an amount of money.
+ */
+export function isBareFigure(quote: string): boolean {
+  return new RegExp(String.raw`^-?(?:${NUMBER})(?: ?(?:${MULTIPLIER}))?$`, 'iu').test(
+    collapseSpaces(quote),
+  )
+}
+
 /** How two amounts are compared: the value in cents and the currency code, as in "1250000|PLN". */
 export function moneyKey(value: number, currency: string): string {
   return `${String(toCents(value))}|${currency}`

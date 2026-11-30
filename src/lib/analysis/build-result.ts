@@ -4,6 +4,7 @@ import { dayMentions, monthFirstReading, parseDate } from '../../../shared/dates
 import { findInjectionLines, withoutInjectionLines } from '../../../shared/injection'
 import {
   amountMentions,
+  isBareFigure,
   moneyKey,
   moneyMentions,
   normalizeCurrency,
@@ -18,7 +19,8 @@ import type { ExtractedDocument } from '../pdf/extract-text'
  * - an amount, a date or a name is kept only if the document really contains it, searched in the
  *   text with any instructions aimed at an AI blanked out, so a figure planted there never counts;
  * - numbers, currencies and dates are read from the model's quote by code, not taken from the
- *   model's own conversion;
+ *   model's own conversion; only a figure standing alone, as a table cell is, takes the currency
+ *   the model read from its table;
  * - what the app knows exactly (file name, page count) comes from the app;
  * - the result is validated against the brief's schema before anything is shown.
  */
@@ -42,15 +44,21 @@ const isWordCharacter = (char: string | undefined) =>
  * also match with every space removed, for text the PDF broke in an odd place.
  */
 export function quoteFound(quote: string, foldedText: string): boolean {
+  if (quotePosition(quote, foldedText) >= 0) return true
+  return fold(quote).length >= 8 && squashedQuoteFound(squash(quote), foldedText.replace(/\s/g, ''))
+}
+
+/** Where the quote first stands in a folded text on word boundaries; -1 when it does not. */
+function quotePosition(quote: string, foldedText: string): number {
   const needle = fold(quote)
-  if (needle.length < 2) return false
+  if (needle.length < 2) return -1
   for (let at = foldedText.indexOf(needle); at >= 0; at = foldedText.indexOf(needle, at + 1)) {
     const startsCleanly = !isWordCharacter(needle[0]) || !isWordCharacter(foldedText[at - 1])
     const endsCleanly =
       !isWordCharacter(needle.at(-1)) || !isWordCharacter(foldedText[at + needle.length])
-    if (startsCleanly && endsCleanly) return true
+    if (startsCleanly && endsCleanly) return at
   }
-  return needle.length >= 8 && squashedQuoteFound(squash(quote), foldedText.replace(/\s/g, ''))
+  return -1
 }
 
 const isDigit = (char: string | undefined) => char !== undefined && /\p{N}/u.test(char)
@@ -208,7 +216,10 @@ export function buildResult(
       return []
     }
     const parsed = amountIn(source)
-    const currency = parsed?.currency ?? normalizeCurrency(amount.currency)
+    // A quote with no currency of its own takes the one the model read from its table, but only
+    // when it is a figure standing alone, as a table cell is: "10 MB" or "360 px" is not money.
+    const currency =
+      parsed?.currency ?? (isBareFigure(source) ? normalizeCurrency(amount.currency) : null)
     if (!parsed || !currency) {
       drop('amounts', amount.source, 'no ISO 4217 currency')
       return []
@@ -274,6 +285,15 @@ export function buildResult(
       return false
     })
 
+  const foldedPages = new Map(document.pages.map((page) => [page.pageNumber, fold(page.text)]))
+  /** Reading order: by page, then by where the quote stands on that page; unknown places last. */
+  const readingPlace = (item: { source: string; page: number | null }) => {
+    const pageText = item.page === null ? undefined : foldedPages.get(item.page)
+    const position = pageText === undefined ? -1 : quotePosition(item.source, pageText)
+    return { page: item.page ?? Infinity, position: position < 0 ? Infinity : position }
+  }
+  const byNumber = (left: number, right: number) => (left === right ? 0 : left < right ? -1 : 1)
+
   const dateSource = extraction.documentDateSource
   const documentDateWords =
     dateSource && quoteFound(dateSource, foldedText)
@@ -306,8 +326,11 @@ export function buildResult(
       amounts,
       (amount) => `${moneyKey(amount.value, amount.currency)}|${fold(amount.context)}`,
     )
-      .map((amount) => ({ amount, at: foldedText.indexOf(fold(amount.source)) }))
-      .sort((a, b) => a.at - b.at)
+      .map((amount) => ({ amount, place: readingPlace(amount) }))
+      .sort(
+        (a, b) =>
+          byNumber(a.place.page, b.place.page) || byNumber(a.place.position, b.place.position),
+      )
       .map(({ amount }) => amount),
     dates: uniqueBy(dates, (item) => `${item.date}|${fold(item.context)}`).sort((a, b) =>
       a.date.localeCompare(b.date),
