@@ -36,6 +36,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     ALLOWED_ORIGINS: ORIGIN,
     AI: { run: vi.fn(() => Promise.reject(new Error('unused'))) } as unknown as Ai,
     IP_LIMITER: limiter(true),
+    OCR_LIMITER: limiter(true),
     GLOBAL_LIMITER: limiter(true),
     COUNTERS: fakeCounters().kv,
     ...overrides,
@@ -309,5 +310,116 @@ describe('the Worker', () => {
       }
       expect(gemini).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('the guards', () => {
+  const ocrBody = { page: 11, mimeType: 'image/jpeg', image: 'aGVsbG8=' }
+
+  it('turns everyone away while the global limit is reached, before any model is asked', async () => {
+    const response = await call(
+      post('/api/merge', mergeBody),
+      makeEnv({ GLOBAL_LIMITER: limiter(false) }),
+    )
+
+    expect(response.status).toBe(503)
+    expect(await errorCode(response)).toBe('BUSY')
+    expect(gemini).not.toHaveBeenCalled()
+  })
+
+  it('refuses a body declared larger than the endpoint takes, before reading it', async () => {
+    const declared = String(MAX_REQUEST_CHARS * 3 + 1)
+
+    const response = await call(post('/api/merge', mergeBody, { 'Content-Length': declared }))
+
+    expect(response.status).toBe(413)
+    expect(gemini).not.toHaveBeenCalled()
+  })
+
+  it('refuses a body that grows past the cap while it is read, with no length declared', async () => {
+    const chunk = new TextEncoder().encode('a'.repeat(50_000))
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(chunk)
+        controller.enqueue(chunk)
+        controller.close()
+      },
+    })
+    const init = {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body,
+      duplex: 'half',
+    }
+
+    const response = await call(request('/api/merge', init))
+
+    expect(response.status).toBe(413)
+    expect(gemini).not.toHaveBeenCalled()
+  })
+
+  it('counts each visitor by the address Cloudflare reports', async () => {
+    const visitors = limiter(true)
+
+    await call(
+      post('/api/merge', mergeBody, { 'CF-Connecting-IP': '203.0.113.7' }),
+      makeEnv({ IP_LIMITER: visitors }),
+    )
+
+    expect(visitors.limit).toHaveBeenCalledWith({ key: 'ip:203.0.113.7' })
+  })
+
+  it('counts pages read by OCR against their own budget, not the analyses one', async () => {
+    gemini.mockResolvedValueOnce(geminiAnswer({ text: 'ANEKS NR 1' }))
+
+    const read = await call(
+      post('/api/ocr', ocrBody),
+      makeEnv({ IP_LIMITER: limiter(false), OCR_LIMITER: limiter(true) }),
+    )
+    const refused = await call(post('/api/ocr', ocrBody), makeEnv({ OCR_LIMITER: limiter(false) }))
+
+    expect(read.status).toBe(200)
+    expect(refused.status).toBe(429)
+  })
+
+  it('sends the headers that keep a browser from sniffing or caching an answer', async () => {
+    const response = await call(post('/api/merge', mergeBody))
+
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(response.headers.get('Cache-Control')).toContain('no-store')
+    expect(response.headers.get('Content-Security-Policy')).toBeTruthy()
+  })
+
+  it('refuses a merge longer than one request may carry', async () => {
+    const part = {
+      summarySentences: Array<string>(5).fill('a'.repeat(1000)),
+      keyPoints: Array<string>(7).fill('b'.repeat(500)),
+    }
+
+    const response = await call(
+      post('/api/merge', { language: 'pl', parts: Array<typeof part>(6).fill(part) }),
+    )
+
+    expect(response.status).toBe(413)
+    expect(gemini).not.toHaveBeenCalled()
+  })
+
+  it('asks the backup Gemini model the configuration names, and logs why the first failed', async () => {
+    gemini.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT' } }), {
+        status: 400,
+      }),
+    )
+
+    const response = await call(
+      post('/api/merge', mergeBody),
+      makeEnv({ GEMINI_BACKUP_MODELS: 'gemini-backup' }),
+    )
+
+    expect(response.status).toBe(200)
+    const urls = (gemini.mock.calls as unknown as [string, RequestInit][]).map(([url]) => url)
+    expect(urls[1]).toContain('gemini-backup')
+    const logged = vi.mocked(console.info).mock.calls.flat().join(' ')
+    expect(logged).toContain('"failures":"http-400"')
   })
 })

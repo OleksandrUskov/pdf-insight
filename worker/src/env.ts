@@ -9,7 +9,10 @@ export interface Env {
   /** Comma-separated list of origins allowed to call the API. */
   ALLOWED_ORIGINS: string
   AI: Ai
+  /** Per visitor: analyses and merges. */
   IP_LIMITER: RateLimit
+  /** Per visitor: pages read by OCR. */
+  OCR_LIMITER: RateLimit
   GLOBAL_LIMITER: RateLimit
   /** Workers KV: daily counters, see `simulation-cap.ts`. */
   COUNTERS: KVNamespace

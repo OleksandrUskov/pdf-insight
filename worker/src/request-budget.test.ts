@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_REQUEST_CHARS, PART_CHARS } from '../../shared/api'
+import { MAX_OCR_PAGES, MAX_PARTS, MAX_REQUEST_CHARS, PART_CHARS } from '../../shared/api'
 import wranglerConfig from '../wrangler.jsonc?raw'
 import { FALLBACK_WINDOW_TOKENS, MAX_OUTPUT_TOKENS } from './providers'
 
@@ -12,12 +12,17 @@ import { FALLBACK_WINDOW_TOKENS, MAX_OUTPUT_TOKENS } from './providers'
 const INSTRUCTION_TOKENS = 1_350 + 200
 const CHARACTERS_PER_TOKEN_FLOOR = 2.2
 
-/** The Worker's limit for all visitors together, read from its configuration. */
-function globalRequestsPerMinute(): number {
-  const limit = /"name":\s*"GLOBAL_LIMITER"[^}]*"limit":\s*(\d+)/.exec(wranglerConfig)?.[1]
-  if (!limit) throw new Error('GLOBAL_LIMITER not found in wrangler.jsonc')
+/** A rate limit of the Worker, requests a minute, read from its configuration. */
+function requestsPerMinute(name: string): number {
+  const limit = new RegExp(String.raw`"name":\s*"${name}"[^}]*"limit":\s*(\d+)`).exec(
+    wranglerConfig,
+  )?.[1]
+  if (!limit) throw new Error(`${name} not found in wrangler.jsonc`)
   return Number(limit)
 }
+
+/** The largest document: five scanned pages read by OCR, six parts, and the merge. */
+const LARGEST_DOCUMENT = { ocr: MAX_OCR_PAGES, analysis: MAX_PARTS + 1 }
 
 describe('the request budget', () => {
   it('fits the largest request into the fallback model, its answer included', () => {
@@ -36,10 +41,18 @@ describe('the request budget', () => {
     // Free tier of gemini-3.5-flash-lite for this project, from AI Studio on 30.11.2026: 15
     // requests and 250,000 input tokens a minute. Gemini counts Polish text at about Llama's rate:
     // 191,276 input tokens for that day's 19 requests, mostly the test contract.
-    const perMinute = globalRequestsPerMinute()
+    const perMinute = requestsPerMinute('GLOBAL_LIMITER')
     const requestTokens = Math.ceil(MAX_REQUEST_CHARS / CHARACTERS_PER_TOKEN_FLOOR)
 
     expect(perMinute).toBeLessThan(15)
     expect(perMinute * (requestTokens + INSTRUCTION_TOKENS)).toBeLessThan(250_000)
+  })
+
+  it('lets one visitor send the largest document within a minute, every request of it', () => {
+    expect(requestsPerMinute('IP_LIMITER')).toBeGreaterThanOrEqual(LARGEST_DOCUMENT.analysis)
+    expect(requestsPerMinute('OCR_LIMITER')).toBeGreaterThanOrEqual(LARGEST_DOCUMENT.ocr)
+    expect(requestsPerMinute('GLOBAL_LIMITER')).toBeGreaterThanOrEqual(
+      LARGEST_DOCUMENT.analysis + LARGEST_DOCUMENT.ocr,
+    )
   })
 })

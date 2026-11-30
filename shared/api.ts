@@ -97,6 +97,8 @@ export const analysisMetaSchema = z.object({
   provider: z.enum(['gemini', 'workers-ai']),
   model: z.string(),
   fallbackReason: z.enum(FALLBACK_REASONS).optional(),
+  /** Why the models before the one that answered gave no answer: codes only, such as "http-503". */
+  failures: z.array(z.string().max(40)).max(20).optional(),
   attempts: z.number().int().min(1),
   /** What was fixed in the model's answer before it was accepted, e.g. a Markdown code fence. */
   repairs: z.array(z.string()),
@@ -118,19 +120,28 @@ export type AnalyzeResponse = z.infer<typeof analyzeResponseSchema>
  * one summary. The parts' texts were checked when each part was analysed; they are still treated
  * as untrusted data, because they repeat what the document says.
  */
-export const mergeRequestSchema = z.object({
-  language: z.string().regex(/^[a-z]{2}$/),
-  parts: z
-    .array(
-      z.object({
-        summarySentences: z.array(z.string().max(1000)).min(1).max(5),
-        keyPoints: z.array(z.string().max(500)).max(7),
-      }),
-    )
-    .min(2)
-    .max(MAX_PARTS),
-  simulate: z.enum(SIMULATIONS).optional(),
-})
+export const mergeRequestSchema = z
+  .object({
+    language: z.string().regex(/^[a-z]{2}$/),
+    parts: z
+      .array(
+        z.object({
+          summarySentences: z.array(z.string().max(1000)).min(1).max(5),
+          keyPoints: z.array(z.string().max(500)).max(7),
+        }),
+      )
+      .min(2)
+      .max(MAX_PARTS),
+    simulate: z.enum(SIMULATIONS).optional(),
+  })
+  // The same cap as an analysis: whatever the Worker sends a model fits every model in the chain.
+  .refine(
+    (request) =>
+      request.parts
+        .flatMap((part) => [...part.summarySentences, ...part.keyPoints])
+        .reduce((sum, text) => sum + text.length, 0) <= MAX_REQUEST_CHARS,
+    { error: 'The parts are longer than one request may carry' },
+  )
 
 export type MergeRequest = z.infer<typeof mergeRequestSchema>
 

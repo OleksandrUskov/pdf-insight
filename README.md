@@ -141,7 +141,10 @@ run gets `429 SIMULATION_LIMIT` and a Polish message; the other faults have no d
   before doing any work, so a page on another site cannot use the API, not even with a simple
   request that CORS would let through. A script outside a browser can send any `Origin` it likes:
   against scripts, the guards are the limits below.
-- **Rate limits:** 10 requests a minute per IP and 12 a minute in total. Gemini's free tier allows
+- **Rate limits,** each sized from the largest document the app sends (six parts and a merge, five
+  scans): per visitor, 10 analyses or merges and 5 pages read by OCR a minute; 12 requests a minute
+  in total. `worker/src/request-budget.test.ts` reads them from `wrangler.jsonc` and fails if that
+  document stops fitting. Gemini's free tier allows
   this project 15 requests and 250,000 input tokens a minute; 12 of the largest requests come to
   about 182,000 tokens, and a test checks that arithmetic against the Worker's configuration. Over
   the limit the answer is `429` or `503` with `Retry-After`, and the app explains it in Polish.

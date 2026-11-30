@@ -49,6 +49,8 @@ type ParsedRequest =
 interface Route {
   /** The largest body this endpoint accepts, checked before the body is read. */
   maxBytes: number
+  /** The per-visitor budget the request counts against; each is sized in request-budget.test.ts. */
+  visitorLimit: 'analysis' | 'ocr'
   parse: (payload: unknown) => ParsedRequest
 }
 
@@ -61,6 +63,7 @@ const ROUTES = new Map<string, Route>([
     '/api/analyze',
     {
       maxBytes: MAX_TEXT_BODY_BYTES,
+      visitorLimit: 'analysis',
       parse: (payload) => {
         const parsed = analyzeRequestSchema.safeParse(payload)
         if (!parsed.success) {
@@ -86,9 +89,15 @@ const ROUTES = new Map<string, Route>([
     '/api/merge',
     {
       maxBytes: MAX_TEXT_BODY_BYTES,
+      visitorLimit: 'analysis',
       parse: (payload) => {
         const parsed = mergeRequestSchema.safeParse(payload)
-        if (!parsed.success) return 'invalid'
+        if (!parsed.success) {
+          const tooLong = parsed.error.issues.some(
+            (issue) => issue.code === 'custom' && issue.path.length === 0,
+          )
+          return tooLong ? 'too-long' : 'invalid'
+        }
         const request = parsed.data
         return {
           simulate: request.simulate,
@@ -101,6 +110,7 @@ const ROUTES = new Map<string, Route>([
     '/api/ocr',
     {
       maxBytes: MAX_OCR_BODY_BYTES,
+      visitorLimit: 'ocr',
       parse: (payload) => {
         const parsed = ocrRequestSchema.safeParse(payload)
         if (!parsed.success) {
@@ -174,7 +184,8 @@ async function handle(
     return fail('PAYLOAD_TOO_LARGE', 413)
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
-  if (!(await env.IP_LIMITER.limit({ key: `ip:${ip}` })).success) {
+  const visitorLimiter = route.visitorLimit === 'ocr' ? env.OCR_LIMITER : env.IP_LIMITER
+  if (!(await visitorLimiter.limit({ key: `ip:${ip}` })).success) {
     return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
   }
   if (!(await env.GLOBAL_LIMITER.limit({ key: 'all' })).success)
@@ -218,6 +229,7 @@ async function handle(
       ms: Date.now() - started,
       provider: answer.body.meta.provider,
       fallback: answer.body.meta.fallbackReason,
+      failures: answer.body.meta.failures?.join(','),
       attempts: answer.body.meta.attempts,
       pages: answer.pages,
       chars: answer.chars,

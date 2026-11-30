@@ -18,7 +18,7 @@ import {
 } from '../../shared/extraction-schema'
 import type { FallbackReason } from '../../shared/analysis-schema'
 import { withoutInjectionLines } from '../../shared/injection'
-import { DATE_WORD_LANGUAGES, invalidDateWords } from '../../shared/dates'
+import { DATE_WORD_LANGUAGES, invalidDateWords, parseDate } from '../../shared/dates'
 import { moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
 import {
@@ -117,6 +117,9 @@ function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Ch
     issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
   }
   issues.push(...misspelledDates(extraction, extraction.language))
+  for (const { date } of extraction.dates) {
+    if (parseDate(date)?.iso !== date) issues.push(`dates: "${date}" is not a real calendar date`)
+  }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: extraction }
 }
 
@@ -232,7 +235,12 @@ async function generate(
   providers: Providers,
   prompt: Prompt,
   timeLeft: () => number,
-): Promise<{ text: string; provider: ModelProvider; fallbackReason?: FallbackReason }> {
+): Promise<{
+  text: string
+  provider: ModelProvider
+  failures: string[]
+  fallbackReason?: FallbackReason
+}> {
   const failures: string[] = []
   let lastError: unknown
   for (const provider of chainFrom(current, providers)) {
@@ -249,10 +257,11 @@ async function generate(
               ),
               providers.retryDelayMs ?? RETRY_BASE_DELAY_MS,
             )
+      // The reason is the fallback's: when the second Gemini model answers, Gemini did answer.
       const [firstFailure] = failures
-      return firstFailure
-        ? { text, provider, fallbackReason: fallbackReason(firstFailure) }
-        : { text, provider }
+      return firstFailure && provider === providers.fallback
+        ? { text, provider, failures, fallbackReason: fallbackReason(firstFailure) }
+        : { text, provider, failures }
     } catch (error) {
       failures.push(failureCode(error))
       lastError = error
@@ -332,10 +341,12 @@ async function askModel<T>(
   const started = now()
   const timeLeft = () => DEADLINE_MS - (now() - started)
   let reason: FallbackReason | undefined
+  const failures: string[] = []
   const metaFor = (provider: ModelProvider, attempts: number, repairs: string[]) => ({
     provider: provider.name,
     model: provider.model,
     ...(reason ? { fallbackReason: reason } : {}),
+    ...(failures.length > 0 ? { failures: [...failures] } : {}),
     attempts,
     repairs,
     durationMs: now() - started,
@@ -346,9 +357,19 @@ async function askModel<T>(
   const repairs: string[] = []
   let previousAnswer = ''
   let issues: string[] = []
+  // A schema-valid first answer that failed a check: kept, in case the retry gives nothing better.
+  let firstAnswer: { value: T; provider: ModelProvider } | null = null
+  const withFirstAnswer = (attempts: number) =>
+    firstAnswer
+      ? { value: firstAnswer.value, meta: metaFor(firstAnswer.provider, attempts, repairs) }
+      : null
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt === 2 && timeLeft() < MIN_ATTEMPT_MS) break
+    if (attempt === 2 && timeLeft() < MIN_ATTEMPT_MS) {
+      const kept = withFirstAnswer(1)
+      if (kept) return kept
+      break
+    }
 
     const prompt =
       attempt === 1
@@ -357,8 +378,16 @@ async function askModel<T>(
             ...task.prompt,
             parts: [...task.prompt.parts, retryPart(previousAnswer, issues, task.nonce)],
           }
-    const answer = await generate(provider, providers, prompt, timeLeft)
+    let answer: Awaited<ReturnType<typeof generate>>
+    try {
+      answer = await generate(provider, providers, prompt, timeLeft)
+    } catch (error) {
+      const kept = attempt === 2 ? withFirstAnswer(1) : null
+      if (kept) return kept
+      throw error
+    }
     provider = answer.provider
+    failures.push(...answer.failures)
     reason = answer.fallbackReason ?? reason
 
     const text = applySimulation(answer.text, task.simulate, attempt)
@@ -374,11 +403,17 @@ async function askModel<T>(
       const accepted = task.lastChance(parsed.value)
       if (accepted !== null) return { value: accepted, meta: metaFor(provider, attempt, repairs) }
     }
+    if (attempt === 1 && parsed.ok) {
+      const acceptable = task.lastChance(parsed.value)
+      if (acceptable !== null) firstAnswer = { value: acceptable, provider }
+    }
 
     previousAnswer = text
     issues = checked.issues
   }
 
+  const kept = withFirstAnswer(2)
+  if (kept) return kept
   throw new AiInvalidError(issues)
 }
 
