@@ -8,7 +8,26 @@ export default defineConfig({
   base: '/pdf-insight/',
   plugins: [react()],
   test: {
-    environment: 'happy-dom',
-    setupFiles: ['./src/test/setup.ts'],
+    projects: [
+      {
+        // React components need a DOM.
+        extends: true,
+        test: {
+          name: 'app',
+          environment: 'happy-dom',
+          include: ['src/**/*.test.{ts,tsx}'],
+          setupFiles: ['./src/test/setup.ts'],
+        },
+      },
+      {
+        // Plain logic shared with the Worker runs without one.
+        extends: true,
+        test: {
+          name: 'shared',
+          environment: 'node',
+          include: ['shared/**/*.test.ts'],
+        },
+      },
+    ],
   },
 })
