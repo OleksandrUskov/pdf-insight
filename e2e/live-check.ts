@@ -74,7 +74,8 @@ async function check(width: number, upload: Run['upload'], file: string): Promis
       dates: unknown[]
       meta: { provider: string; model: string; ocrPages?: number[]; injectionPages: number[] }
     }
-    facts.provider = json.meta.model
+    facts.provider = json.meta.provider
+    facts.model = json.meta.model
     facts.amounts = json.amounts.length
     facts.dates = json.dates.length
     facts.injectionPages = json.meta.injectionPages.join(', ') || 'none'

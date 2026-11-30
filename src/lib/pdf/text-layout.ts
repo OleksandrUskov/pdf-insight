@@ -1,3 +1,5 @@
+import { collapseSpaces } from '../../../shared/text'
+
 /**
  * Pure functions that turn the text runs pdf.js reports into clean page text. They know nothing
  * about pdf.js itself, so they are tested with plain arrays.
@@ -28,10 +30,6 @@ const PAGE_EDGE_LINES = 2
 
 /** A line counts as a running header or footer when it repeats on at least this share of pages. */
 const RUNNING_LINE_SHARE = 0.6
-
-function collapseSpaces(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
 
 /**
  * Joins runs into lines in the order the PDF stores them. That order already follows columns in

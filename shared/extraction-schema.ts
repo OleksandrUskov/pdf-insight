@@ -78,5 +78,3 @@ export const ocrSchema = z.object({
     .string()
     .describe('Every line of text printed on the page, in reading order, exactly as written'),
 })
-
-export type OcrText = z.infer<typeof ocrSchema>
