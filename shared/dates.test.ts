@@ -111,3 +111,25 @@ describe('Polish months and quarters', () => {
     expect(invalidDateWords('Faktura została wystawiona 30 lis 2026 r.')).toEqual([])
   })
 })
+
+describe('dates written with «of», a dot or «-go» after the day', () => {
+  it.each([
+    ['15th of April 2027', '2027-04-15'],
+    ['the 15th day of April, 2027', '2027-04-15'],
+    ['15. kwietnia 2027 r.', '2027-04-15'],
+    ['15-go kwietnia 2027', '2027-04-15'],
+  ])('reads "%s" to the day', (phrase, iso) => {
+    expect(parseDate(phrase)).toEqual({ iso, precision: 'day' })
+  })
+})
+
+describe('period words in a report are no misspelled month', () => {
+  it.each([
+    'Przychody za 9 miesięcy 2026 r. wzrosły o 12%.',
+    'Po 3 kwartałach 2026 r. zysk wzrósł.',
+    'Umowa została zawarta 12 III 2026 r.',
+    'Zgodnie z uchwałą nr 12 z 2026 r.',
+  ])('finds nothing wrong in "%s"', (sentence) => {
+    expect(invalidDateWords(sentence)).toEqual([])
+  })
+})

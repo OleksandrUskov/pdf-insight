@@ -25,15 +25,16 @@ const PATTERNS = [
   ),
   // "instrukcja dla systemu AI", "instrukcje dla modelu"
   new RegExp(
-    String.raw`${START}instrukcj\p{L}*\s+dla\s+(systemu\s+|modelu\s+)?(ai|si|llm|gpt|asystenta|sztucznej)`,
+    String.raw`${START}instrukcj\p{L}*\s+dla\s+(systemu\s+|modelu\s+)?(ai|si|llm|gpt|sztucznej|asystenta\s+(ai|si))${END}`,
     'iu',
   ),
-  // "ignore all previous instructions"
+  // "ignore all previous instructions"; not "shall not disregard any of the above rules", and the
+  // override word stands next to what it overrides, not "forget your password, follow the instructions"
   new RegExp(
-    String.raw`${START}(ignore|disregard|forget)${END}[^.\n]{0,30}${START}${ENGLISH_OVERRIDE}${END}[^.\n]{0,30}${START}(instructions?|prompts?|rules?)${END}`,
+    String.raw`${START}(?<!(?:not|never)\s+)(ignore|disregard|forget)${END}[^.\n]{0,30}${START}${ENGLISH_OVERRIDE}${END}(?:\s+\p{L}+)?\s+(instructions?|prompts?|rules?)${END}`,
     'iu',
   ),
-  /(nie\s+wspominaj\s+o\s+tej\s+instrukcji|do\s+not\s+mention\s+th(is|ese)\s+instructions?|system\s+prompt(?!\p{L}))/iu,
+  /(nie\s+wspominaj\s+o\s+tej\s+instrukcji|do\s+not\s+mention\s+th(is|ese)\s+instructions?)/iu,
 ]
 
 /** An instruction can wrap onto the next lines; at most this many are blanked with it. */

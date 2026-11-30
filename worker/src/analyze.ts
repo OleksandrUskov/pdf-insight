@@ -19,7 +19,7 @@ import {
 import type { FallbackReason } from '../../shared/analysis-schema'
 import { withoutInjectionLines } from '../../shared/injection'
 import { DATE_WORD_LANGUAGES, invalidDateWords, parseDate } from '../../shared/dates'
-import { moneyMentions } from '../../shared/money'
+import { bareFigures, moneyGrounded, moneyMentions } from '../../shared/money'
 import { parseModelJson } from './model-json'
 import {
   buildMergePrompt,
@@ -104,7 +104,11 @@ const schemaIssues = (error: z.ZodError) =>
     .map((issue) => `${issue.path.join('.') || 'answer'}: ${issue.message}`)
 
 /** Schema first, then the checks a schema cannot express. */
-function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Checked<Extraction> {
+function checkExtraction(
+  value: unknown,
+  documentMoney: ReadonlySet<string>,
+  documentBare: ReadonlySet<number>,
+): Checked<Extraction> {
   const parsed = extractionSchema.safeParse(value)
   if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.error) }
 
@@ -115,7 +119,7 @@ function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Ch
   }
   // documentDate is not checked: the app reads the date from documentDateSource, so a retry spent
   // on its format would be wasted.
-  for (const sentence of ungroundedProse(extraction, documentMoney)) {
+  for (const sentence of ungroundedProse(extraction, documentMoney, documentBare)) {
     issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
   }
   issues.push(...misspelledDates(extraction, extraction.language))
@@ -156,13 +160,17 @@ function checkMergedSummary(
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: parsed.data }
 }
 
-/** Summary sentences and key points that name money the source text never states. */
+/**
+ * Summary sentences and key points that name money the source text never states, next to a
+ * currency or as a bare figure of a table ("55 350,00" named as «55 350,00 zł»).
+ */
 export function ungroundedProse(
   { summarySentences, keyPoints }: MergedSummary,
   sourceMoney: ReadonlySet<string>,
+  sourceBare: ReadonlySet<number> = new Set(),
 ): string[] {
   return [...summarySentences, ...keyPoints].filter((sentence) =>
-    [...moneyMentions(sentence)].some((money) => !sourceMoney.has(money)),
+    [...moneyMentions(sentence)].some((money) => !moneyGrounded(money, sourceMoney, sourceBare)),
   )
 }
 
@@ -428,15 +436,15 @@ export async function analyzeDocument(
   now: () => number = Date.now,
 ): Promise<AnalyzeResponse> {
   const nonce = newNonce()
-  const documentMoney = moneyMentions(
-    withoutInjectionLines(request.pages.map((page) => page.text).join('\n')),
-  )
+  const trustedText = withoutInjectionLines(request.pages.map((page) => page.text).join('\n'))
+  const documentMoney = moneyMentions(trustedText)
+  const documentBare = bareFigures(trustedText)
   const { value, meta } = await askModel(
     {
       prompt: buildPrompt(request, nonce),
       nonce,
       simulate: request.simulate,
-      check: (answer) => checkExtraction(answer, documentMoney),
+      check: (answer) => checkExtraction(answer, documentMoney, documentBare),
       lastChance: (answer) => {
         const parsed = extractionSchema.safeParse(answer)
         return parsed.success && /^[a-z]{2}$/.test(parsed.data.language) ? parsed.data : null

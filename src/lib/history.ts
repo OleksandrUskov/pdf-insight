@@ -83,7 +83,10 @@ export function readHistory(storage: HistoryStorage): HistoryEntry[] {
   })
 }
 
-/** Saves the list; when the browser's quota is full, the oldest entries give way. */
+/**
+ * Saves the list; when the browser's quota is full, the oldest entries give way. When even the
+ * newest alone does not fit, what is stored stays as it was: a failed write changes nothing.
+ */
 function writeHistory(storage: HistoryStorage, entries: HistoryEntry[]): HistoryEntry[] {
   for (let kept = entries; kept.length > 0; kept = kept.slice(0, -1)) {
     try {
@@ -93,7 +96,7 @@ function writeHistory(storage: HistoryStorage, entries: HistoryEntry[]): History
       // Too big for what is left of the quota, or storage is blocked: try with one entry fewer.
     }
   }
-  return clearHistory(storage)
+  return readHistory(storage)
 }
 
 /**

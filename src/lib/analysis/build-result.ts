@@ -4,7 +4,9 @@ import { dayMentions, monthFirstReading, parseDate } from '../../../shared/dates
 import { findInjectionLines, withoutInjectionLines } from '../../../shared/injection'
 import {
   amountMentions,
+  bareFigures,
   isBareFigure,
+  moneyGrounded,
   moneyKey,
   moneyMentions,
   normalizeCurrency,
@@ -165,6 +167,8 @@ export function buildResult(
   const textWords = wordsOf(trustedText)
   const textWordSet = new Set(textWords)
   const documentAmounts = amountMentions(trustedText)
+  const documentMoneyKeys = new Set(documentAmounts.keys())
+  const documentBare = bareFigures(trustedText)
   const documentDays = dayMentions(trustedText)
   const dropped: Dropped[] = []
   const drop = (field: string, value: string, reason: string) => {
@@ -236,6 +240,29 @@ export function buildResult(
     ]
   })
 
+  /**
+   * The day a quote states, read by code; the same rule for the document's date and for the list.
+   * A date the parser cannot read ("do końca 2026 r.") keeps the model's reading if the quote
+   * states its year; a quote naming several days ("od 1 kwietnia 2027 r. do 31 marca 2028 r.")
+   * keeps the one the model chose; a numeric date the model read month first (03/12/2026 in an
+   * American invoice) keeps that reading, except in a Polish document, where dates are day first.
+   */
+  const readDate = (source: string, modelIso: string | null) => {
+    const parsed = parseDate(source)
+    const modelDate = modelIso !== null && parseDate(modelIso)?.iso === modelIso ? modelIso : null
+    const yearStated =
+      modelDate !== null &&
+      new RegExp(String.raw`(?<!\d)${modelDate.slice(0, 4)}(?!\d)`).test(source)
+    const modelReading =
+      modelDate !== null &&
+      (dayMentions(source).has(modelDate) ||
+        (extraction.language !== 'pl' && monthFirstReading(source) === modelDate))
+    const iso = parsed ? (modelReading ? modelDate : parsed.iso) : yearStated ? modelDate : null
+    return iso
+      ? { iso, precision: parsed?.iso === iso ? parsed.precision : ('day' as const) }
+      : null
+  }
+
   const dates = extraction.dates.flatMap((item) => {
     const quoted = quoteFound(item.source, foldedText)
     const source = quoted ? item.source.trim() : dateInOtherWords(item.date, item.source)
@@ -247,26 +274,12 @@ export function buildResult(
       drop('dates', item.source, 'no description')
       return []
     }
-    const parsed = parseDate(source)
-    // A date written in a way the parser does not know ("do końca 2026 r.") keeps the model's
-    // reading, if that is a real day in a year the quote states; a numeric date the model read
-    // month first keeps that reading too.
-    const modelDate = parseDate(item.date)?.iso === item.date ? item.date : null
-    const yearStated =
-      modelDate !== null &&
-      new RegExp(String.raw`(?<!\d)${modelDate.slice(0, 4)}(?!\d)`).test(source)
-    const iso = parsed
-      ? monthFirstReading(source) === modelDate && modelDate
-        ? modelDate
-        : parsed.iso
-      : yearStated
-        ? modelDate
-        : null
-    if (!iso) {
+    const read = readDate(source, item.date)
+    if (!read) {
       drop('dates', item.source, 'not a date')
       return []
     }
-    const precision = parsed?.iso === iso ? parsed.precision : 'day'
+    const { iso, precision } = read
     return [
       {
         date: iso,
@@ -299,7 +312,9 @@ export function buildResult(
     dateSource && quoteFound(dateSource, foldedText)
       ? dateSource
       : dateSource && dateInOtherWords(extraction.documentDate, dateSource)
-  const documentDate = documentDateWords ? parseDate(documentDateWords) : null
+  const documentDate = documentDateWords
+    ? readDate(documentDateWords, extraction.documentDate)
+    : null
 
   const result = {
     document: {
@@ -361,7 +376,10 @@ export function buildResult(
       ].sort((a, b) => a - b),
       dropped,
       unverifiedSentences: [...extraction.summarySentences, ...extraction.keyPoints].filter(
-        (sentence) => [...moneyMentions(sentence)].some((money) => !documentAmounts.has(money)),
+        (sentence) =>
+          [...moneyMentions(sentence)].some(
+            (money) => !moneyGrounded(money, documentMoneyKeys, documentBare),
+          ),
       ),
       ...(parts > 1 ? { parts } : {}),
     },

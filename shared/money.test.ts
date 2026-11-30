@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isBareFigure, moneyMentions, normalizeCurrency, parseAmount } from './money'
+import {
+  bareFigures,
+  isBareFigure,
+  moneyGrounded,
+  moneyMentions,
+  normalizeCurrency,
+  parseAmount,
+} from './money'
 
 describe('isBareFigure', () => {
   it.each(['55 350,00', '12 730,50', '2,5 mln', '1 234 567,89', ' 840 '])(
@@ -116,5 +123,63 @@ describe('words and grosze', () => {
     )
 
     expect([...money]).toEqual([])
+  })
+})
+
+describe('Polish words for thousands, millions and billions', () => {
+  it.each([
+    ['2,5 miliona złotych', 2_500_000, 'PLN'],
+    ['350 tysięcy złotych', 350_000, 'PLN'],
+    ['1,2 miliarda złotych', 1_200_000_000, 'PLN'],
+    ['2 miliony zł', 2_000_000, 'PLN'],
+    ['5 tysięcy euro', 5000, 'EUR'],
+  ])('reads "%s" as %d %s', (quote, value, currency) => {
+    expect(parseAmount(quote)).toEqual({ value, currency })
+  })
+
+  it('finds such an amount in a text, so a summary writing «2,5 mln zł» is grounded', () => {
+    expect(moneyMentions('Budżet projektu wynosi 2,5 miliona złotych.')).toEqual(
+      new Set(['250000000|PLN']),
+    )
+  })
+})
+
+describe('a currency written before an amount', () => {
+  it('belongs to that amount, not to the number before it', () => {
+    expect(moneyMentions('Consulting 25 $150.00 $3,750.00')).toEqual(
+      new Set(['15000|USD', '375000|USD']),
+    )
+  })
+
+  it('still lets a Polish row have a count after the currency', () => {
+    expect(moneyMentions('Szkolenie 3 200,00 zł 2 sesje 6 400,00 zł')).toEqual(
+      new Set(['320000|PLN', '640000|PLN']),
+    )
+  })
+})
+
+describe('a long run of digit groups', () => {
+  it('is read in linear time: a crafted text must not freeze the tab', () => {
+    const started = performance.now()
+    moneyMentions('123 '.repeat(15_000))
+
+    expect(performance.now() - started).toBeLessThan(300)
+  })
+})
+
+describe('bareFigures and moneyGrounded', () => {
+  it('take figures with two decimals, not counts, years, percentages or dates', () => {
+    expect(
+      bareFigures('Razem 55 350,00 23% 12 730,50; 12,50%; data 12.03.2026; 1 sztuka; rok 2026'),
+    ).toEqual(new Set([5_535_000, 1_273_050]))
+  })
+
+  it('ground a prose amount stated next to a currency or as a bare figure, and nothing else', () => {
+    const documentMoney = new Set(['6808050|PLN'])
+    const bare = new Set([5_535_000])
+
+    expect(moneyGrounded('6808050|PLN', documentMoney, bare)).toBe(true)
+    expect(moneyGrounded('5535000|PLN', documentMoney, bare)).toBe(true)
+    expect(moneyGrounded('100|PLN', documentMoney, bare)).toBe(false)
   })
 })
