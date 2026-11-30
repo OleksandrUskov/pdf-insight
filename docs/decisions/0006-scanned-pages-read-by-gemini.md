@@ -50,5 +50,6 @@ The browser draws each page without text the way a reader sees it, and Gemini re
   across five live runs.
 - When no Gemini model answers, scanned pages stay unread, and the warning names them; the text
   pages are still analysed.
-- Each scanned page is one more request against the rate limits, so a document with five scans uses
-  six of a visitor's ten requests a minute.
+- Each scanned page is one request to `/api/ocr`, which has a budget of its own: 5 a minute per
+  visitor, as many as one document may send. The analysis after it counts against the budget of
+  analyses, so the largest document, five scans and six parts with their merge, fits both.

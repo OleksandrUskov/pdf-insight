@@ -33,11 +33,13 @@ import { ProviderError, type ModelProvider } from './providers'
 
 /**
  * Gemini answers the test contract well inside the brief's 30 seconds. When it is down, the
- * fallback model can need 20 to 35 seconds; a late result beats an error, so the whole request
- * may take up to 50 seconds before it gives up.
+ * fallback model needs 23 to 38 seconds (decision 0003); a late result beats an error, so the
+ * whole request may take up to 50 seconds before it gives up. An outage that Gemini reports with
+ * an error leaves the fallback nearly all of that time. When both Gemini models hang until their
+ * own limits run out, 20 s and then 15 s, the fallback has 15 s left, usually too little.
  */
 const DEADLINE_MS = 50_000
-/** Gemini gets this long, its second try included, before the fallback model takes over. */
+/** The primary Gemini model gets this long, its retries included; then the next model is asked. */
 const PRIMARY_TIMEOUT_MS = 20_000
 /**
  * Google's advice for these statuses is to wait and try again: an overloaded model (503, the one
@@ -66,10 +68,10 @@ export class AiInvalidError extends Error {
   }
 }
 
-/** No model answered: both providers failed. `timedOut` tells a timeout from an outage. */
+/** Every model in the chain failed. `timedOut` tells a timeout from an outage. */
 export class AiUnavailableError extends Error {
   readonly timedOut: boolean
-  /** Why each provider failed, as codes only (see failureCode), for the log line. */
+  /** Why each model failed, as codes only (see failureCode), for the log line. */
   readonly failures: string[]
 
   constructor(timedOut: boolean, cause: unknown, failures: string[]) {

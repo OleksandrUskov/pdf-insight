@@ -50,10 +50,11 @@ free tier allows 20 requests a day. Gemma 4 26B reads 16,000 input tokens a minu
 request. The backups are a comma-separated variable, so a model can be added or replaced without a
 change to the code.
 
-**What is recorded:** the Worker logs why each model failed, as a code (`http-503`, `timeout`), and
-the result says why the fallback answered (`meta.fallbackReason`). The diagnostics panel can take
-the first model away (`primary-down`) or both Gemini models (`gemini-down`, at most 5 times a day,
-because each run spends the fallback's daily allocation).
+**What is recorded:** the Worker logs why each model failed, as a code (`http-503`, `timeout`),
+also when a later model answered, and its response carries the same codes (`meta.failures`). The
+result says why the fallback answered (`meta.fallbackReason`). The diagnostics panel can take the
+first model away (`primary-down`) or both Gemini models (`gemini-down`, at most 5 requests a day,
+because each one spends the fallback's daily allocation).
 
 ## Alternatives
 

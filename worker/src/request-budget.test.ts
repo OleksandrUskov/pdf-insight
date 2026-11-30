@@ -37,10 +37,12 @@ describe('the request budget', () => {
     expect(MAX_REQUEST_CHARS - PART_CHARS).toBeGreaterThanOrEqual(5_000)
   })
 
-  it('keeps a minute of the largest requests under the free Gemini limits', () => {
+  it('keeps a minute of first attempts at the largest size under the free Gemini limits', () => {
     // Free tier of gemini-3.5-flash-lite for this project, from AI Studio on 30.11.2026: 15
     // requests and 250,000 input tokens a minute. Gemini counts Polish text at about Llama's rate:
-    // 191,276 input tokens for that day's 19 requests, mostly the test contract.
+    // 191,276 input tokens for that day's 19 requests, mostly the test contract. A retry is one
+    // more call on top; what the primary refuses then goes to the second Gemini model, which has
+    // limits of its own (decision 0007).
     const perMinute = requestsPerMinute('GLOBAL_LIMITER')
     const requestTokens = Math.ceil(MAX_REQUEST_CHARS / CHARACTERS_PER_TOKEN_FLOOR)
 

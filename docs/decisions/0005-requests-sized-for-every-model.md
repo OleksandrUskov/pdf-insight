@@ -50,10 +50,12 @@ one request; the test contract does. Longer ones are split:
 advises; both tries share its 20 seconds. Why a model failed is logged as a code (`http-503`),
 never as the provider's message, and the result says why the fallback answered.
 
-The same size keeps Gemini's free per-minute limits out of reach: the Worker passes at most 12
-requests a minute, and 12 of the largest requests are about 182,000 of the 250,000 input tokens
-allowed. `request-budget.test.ts` checks this arithmetic against `wrangler.jsonc` and turns red if
-the request size or the Worker's limit grows past either window.
+The same size keeps first attempts inside Gemini's free per-minute limits: the Worker passes at
+most 12 requests a minute, and 12 of the largest requests are about 182,000 of the 250,000 input
+tokens allowed. `request-budget.test.ts` checks this arithmetic against `wrangler.jsonc` and turns
+red if the request size or the Worker's limit grows past either window. A retry is one more call on
+top; what Gemini refuses with 429 goes to the next model in the chain
+([0007](0007-a-second-gemini-model-and-retries.md)).
 
 ## Alternatives
 
