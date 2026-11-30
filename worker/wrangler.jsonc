@@ -28,4 +28,7 @@
     // For everyone together, below Gemini's free limit of 15 requests a minute.
     { "name": "GLOBAL_LIMITER", "namespace_id": "1002", "simple": { "limit": 12, "period": 60 } },
   ],
+  // Daily counters: the limits above count per minute, Workers AI's free allocation per day.
+  // See worker/src/simulation-cap.ts. For your own copy: `wrangler kv namespace create`.
+  "kv_namespaces": [{ "binding": "COUNTERS", "id": "10f93bb8ce1e4ead8819a7e6e1e12e7c" }],
 }

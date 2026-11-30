@@ -1,3 +1,4 @@
+import { GEMINI_DOWN_PER_DAY } from '../../shared/api'
 import type { AnalysisState, Fault } from '../hooks/useDocumentAnalysis'
 import { fallbackReasonText } from '../lib/display'
 
@@ -37,8 +38,7 @@ const FAULTS: readonly FaultOption[] = [
   {
     fault: 'gemini-down',
     label: 'Gemini niedostępne',
-    expected:
-      'Serwer pomija oba modele Gemini i używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy.',
+    expected: `Serwer pomija oba modele Gemini i używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy. Działa najwyżej ${String(GEMINI_DOWN_PER_DAY)} razy dziennie, łącznie dla wszystkich: model zapasowy ma mały dzienny limit.`,
   },
   {
     fault: 'rate-limited',

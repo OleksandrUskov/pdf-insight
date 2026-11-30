@@ -43,11 +43,18 @@ export const SIMULATIONS = [
   'invalid-twice',
   /** The main model does not answer: the second Gemini model takes over. */
   'primary-down',
-  /** No Gemini model answers: Workers AI takes over. */
+  /** No Gemini model answers: Workers AI takes over. At most GEMINI_DOWN_PER_DAY times a day. */
   'gemini-down',
   'rate-limited',
 ] as const
 export type Simulation = (typeof SIMULATIONS)[number]
+
+/**
+ * `gemini-down` sends its request straight to Workers AI, whose free allocation is small and
+ * daily, so the Worker runs it at most this many times a day, for all visitors together. The rest
+ * of the allocation stays for real Gemini outages.
+ */
+export const GEMINI_DOWN_PER_DAY = 5
 
 export const PAGE_SOURCES = ['text', 'ocr', 'none'] as const
 export type PageSource = (typeof PAGE_SOURCES)[number]
@@ -168,6 +175,8 @@ export const API_ERROR_CODES = [
   'UNSUPPORTED_MEDIA_TYPE',
   'RATE_LIMITED',
   'BUSY',
+  /** The `gemini-down` simulation has run GEMINI_DOWN_PER_DAY times today. */
+  'SIMULATION_LIMIT',
   'AI_INVALID_RESPONSE',
   'AI_UNAVAILABLE',
   'AI_TIMEOUT',
