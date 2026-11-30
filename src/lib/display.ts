@@ -22,6 +22,17 @@ export function languageName(code: string): string {
   }
 }
 
+/**
+ * For display only: a no-break space inside a number ("184 500,00") and between a number and its
+ * currency, so a narrow screen never ends a line with "184" and starts the next with "500,00 zł".
+ * The JSON keeps the text exactly as the model wrote it.
+ */
+export function keepNumbersTogether(text: string): string {
+  return text
+    .replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0')
+    .replace(/(\d) (?=(?:zł|PLN|EUR|USD|GBP|CHF|€|\$)(?!\p{L}))/gu, '$1\u00a0')
+}
+
 export function formatMoney(value: number, currency: string): string {
   try {
     return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)

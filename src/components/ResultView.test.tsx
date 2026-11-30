@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Analysis, ResultMeta } from '../../shared/analysis-schema'
 import { briefExample } from '../../shared/fixtures/brief-example'
 import { ResultView, VISIBLE_ROWS } from './ResultView'
@@ -33,7 +33,31 @@ const amountsTable = () =>
 
 const bodyRows = () => amountsTable().getAllByRole('row').slice(1)
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 describe('ResultView', () => {
+  it('offers the JSON download in the first card, before the long tables', async () => {
+    let saved: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob
+      return 'blob:test'
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    render(<ResultView result={{ ...briefExample, meta }} />)
+
+    const firstCard = screen
+      .getByRole('heading', { level: 2, name: 'Umowa serwisowa' })
+      .closest('section')
+    await userEvent
+      .setup()
+      .click(within(firstCard ?? document.body).getByRole('button', { name: 'Pobierz JSON' }))
+
+    expect(JSON.parse((await saved?.text()) ?? 'null')).toEqual({ ...briefExample, meta })
+  })
+
   it('shows under each amount and date the words it was read from, and their page', () => {
     render(
       <ResultView
@@ -151,6 +175,7 @@ describe('ResultView', () => {
             unverifiedSentences: ['Wartość umowy wynosi 1 PLN.'],
             dropped: [
               { field: 'amounts', value: '99 000 zł', reason: 'not found in the document' },
+              { field: 'amounts', value: '10 MB', reason: 'no ISO 4217 currency' },
               { field: 'dates', value: 'wkrótce', reason: 'not a date' },
             ],
           },
@@ -164,6 +189,29 @@ describe('ResultView', () => {
     )
     expect(warnings).toHaveTextContent('nie znaleziono w tekście dokumentu: „99 000 zł”')
     expect(warnings).toHaveTextContent('nie udało się odczytać: „wkrótce”')
+    expect(warnings).toHaveTextContent(
+      'Pominięto liczby, które model uznał za kwoty, choć nie mają waluty: „10 MB”',
+    )
+  })
+
+  it('keeps a number and its currency on one line in the summary and the key points', () => {
+    render(
+      <ResultView
+        result={{
+          ...briefExample,
+          summary: 'Wynagrodzenie wynosi 184 500,00 zł netto.',
+          keyPoints: ['Abonament 12 300,00 PLN miesięcznie'],
+          meta,
+        }}
+      />,
+    )
+
+    expect(screen.getByText(/Wynagrodzenie wynosi/).textContent).toBe(
+      'Wynagrodzenie wynosi 184\u00a0500,00\u00a0zł netto.',
+    )
+    expect(screen.getByText(/Abonament/).textContent).toBe(
+      'Abonament 12\u00a0300,00\u00a0PLN miesięcznie',
+    )
   })
 
   it('writes an amount in another currency with that currency', () => {

@@ -41,7 +41,8 @@ export function JsonPreview({ result }: { result: Analysis }) {
           </button>
         </div>
       </div>
-      <pre className="json-preview" aria-label="Podgląd danych JSON">
+      {/* A box that scrolls must be reachable by keyboard in every browser, not only in Chromium. */}
+      <pre className="json-preview" role="region" tabIndex={0} aria-label="Podgląd danych JSON">
         {json}
       </pre>
     </section>

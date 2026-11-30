@@ -251,6 +251,11 @@ h3 {
   background: var(--color-accent);
 }
 
+/* The JSON download in the first result card, below its facts and warnings. */
+.result-download {
+  margin-top: 1rem;
+}
+
 /* For a secondary action next to a main one, such as removing an entry. */
 .button--quiet {
   color: var(--color-muted);
