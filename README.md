@@ -102,32 +102,45 @@ Once a PDF has been read, each button analyses the same text again with one faul
 the panel shows which model answered, the number of attempts, the JSON repairs and the server time,
 or the error code.
 
-| Button                           | Fault                                                                | What the app does                                   |
-| -------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------- |
-| JSON do naprawy                  | `repairable-json`: the answer comes wrapped in Markdown, with a note | repairs it in code, without asking the model again  |
-| Błędna, potem poprawna odpowiedź | `invalid-then-valid`: the first answer loses its summary             | retries once with the list of problems: 2 attempts  |
-| Dwie błędne odpowiedzi           | `invalid-twice`: both answers lose their summary                     | `AI_INVALID_RESPONSE`, a Polish message and a retry |
-| Gemini niedostępne               | `primary-down`: Gemini is skipped                                    | the Workers AI fallback answers, more slowly        |
-| Przekroczony limit zapytań       | `rate-limited`: the Worker answers as if the limit were reached      | `429` with `Retry-After`, a Polish message, a retry |
-| Brak połączenia                  | `network-error`, in the browser                                      | a message about the connection and a retry          |
-| Przekroczony czas odpowiedzi     | `timeout`, in the browser                                            | a message about the waiting time and a retry        |
+| Button                           | Fault                                                                | What the app does                                       |
+| -------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------- |
+| JSON do naprawy                  | `repairable-json`: the answer comes wrapped in Markdown, with a note | repairs it in code, without asking the model again      |
+| Błędna, potem poprawna odpowiedź | `invalid-then-valid`: the first answer loses its summary             | retries once with the list of problems: 2 attempts      |
+| Dwie błędne odpowiedzi           | `invalid-twice`: both answers lose their summary                     | `AI_INVALID_RESPONSE`, a Polish message and a retry     |
+| Główny model niedostępny         | `primary-down`: the first Gemini model is skipped                    | the second Gemini model answers, in about the same time |
+| Gemini niedostępne               | `gemini-down`: both Gemini models are skipped                        | Workers AI answers, more slowly and with fewer items    |
+| Przekroczony limit zapytań       | `rate-limited`: the Worker answers as if the limit were reached      | `429` with `Retry-After`, a Polish message, a retry     |
+| Brak połączenia                  | `network-error`, in the browser                                      | a message about the connection and a retry              |
+| Przekroczony czas odpowiedzi     | `timeout`, in the browser                                            | a message about the waiting time and a retry            |
 
 The Worker's faults change what happens to a real answer of the real model; none of them invents a
 result. They travel as the optional `simulate` field of the request, which the Worker validates
 like the rest of it.
+
+«Gemini niedostępne» sends its request straight to Workers AI, whose free allocation is small and
+daily, so it runs at most 5 times a day for all visitors together, counted in Workers KV. The sixth
+run gets `429 SIMULATION_LIMIT` and a Polish message; the other faults have no daily limit.
 
 ## Security
 
 - **The API key** exists only as a Worker secret. It is not in the code, not in a `VITE_` variable
   (Vite would inline it into the public bundle) and not in git. gitleaks scans the full history on
   every pull request and every push to `main`.
-- **Only the demo may call the API.** The Worker compares the `Origin` header with an exact
-  allowlist before doing any work. CORS alone stops neither a script nor a simple request; this
-  check does.
+- **Other websites are refused.** The Worker compares the `Origin` header with an exact allowlist
+  before doing any work, so a page on another site cannot use the API, not even with a simple
+  request that CORS would let through. A script outside a browser can send any `Origin` it likes:
+  against scripts, the guards are the limits below.
 - **Rate limits:** 10 requests a minute per IP and 12 a minute in total. Gemini's free tier allows
   this project 15 requests and 250,000 input tokens a minute; 12 of the largest requests come to
   about 182,000 tokens, and a test checks that arithmetic against the Worker's configuration. Over
   the limit the answer is `429` or `503` with `Retry-After`, and the app explains it in Polish.
+- **What the limits cannot stop.** Both providers are used on free allocations that reset daily:
+  500 requests a day for each Gemini model, 10,000 neurons a day on Workers AI. The minute limits
+  slow a script down, but a patient one can still spend a day's allocation; the app then shows a
+  Polish error until it resets. It cannot run up a bill, because a free tier refuses requests past
+  its allocation instead of charging for them. The one button that spends the smallest allocation
+  directly, «Gemini niedostępne», runs at most 5 times a day; if its counter cannot be read, it
+  does not run.
 - **Size limits:** 10 MB per file and 150,000 characters of text per document in the browser. In
   the Worker: 30,000 characters per request, and a byte cap checked on `Content-Length` and again
   while the body is read.
@@ -166,13 +179,14 @@ Cloudflare account and `npx wrangler login`.
 
 ### Environment variables
 
-| Name              | Used by            | Set in                                                            | Secret | Purpose                                     |
-| ----------------- | ------------------ | ----------------------------------------------------------------- | ------ | ------------------------------------------- |
-| `VITE_API_URL`    | app, at build time | `.env` locally; repository variable `VITE_API_URL` in Actions     | no     | the Worker's URL; it ends up in the bundle  |
-| `GEMINI_API_KEY`  | Worker             | `worker/.dev.vars` locally; `wrangler secret put` in production   | yes    | the Gemini API key                          |
-| `ALLOWED_ORIGINS` | Worker             | `worker/wrangler.jsonc` (`npm run dev:api` sets the local origin) | no     | comma-separated origins allowed to call it  |
-| `GEMINI_MODEL`    | Worker             | `worker/wrangler.jsonc`                                           | no     | the primary model                           |
-| `FALLBACK_MODEL`  | Worker             | `worker/wrangler.jsonc`                                           | no     | the Workers AI model used when Gemini fails |
+| Name                   | Used by            | Set in                                                            | Secret | Purpose                                                                   |
+| ---------------------- | ------------------ | ----------------------------------------------------------------- | ------ | ------------------------------------------------------------------------- |
+| `VITE_API_URL`         | app, at build time | `.env` locally; repository variable `VITE_API_URL` in Actions     | no     | the Worker's URL; it ends up in the bundle                                |
+| `GEMINI_API_KEY`       | Worker             | `worker/.dev.vars` locally; `wrangler secret put` in production   | yes    | the Gemini API key                                                        |
+| `ALLOWED_ORIGINS`      | Worker             | `worker/wrangler.jsonc` (`npm run dev:api` sets the local origin) | no     | comma-separated origins allowed to call it                                |
+| `GEMINI_MODEL`         | Worker             | `worker/wrangler.jsonc`                                           | no     | the primary model                                                         |
+| `GEMINI_BACKUP_MODELS` | Worker             | `worker/wrangler.jsonc`                                           | no     | other Gemini models, comma-separated, asked in order when the first fails |
+| `FALLBACK_MODEL`       | Worker             | `worker/wrangler.jsonc`                                           | no     | the Workers AI model used when Gemini fails                               |
 
 ### Deploy
 
@@ -180,7 +194,8 @@ Cloudflare account and `npx wrangler login`.
   `VITE_API_URL` from the repository variable, then deployment to GitHub Pages.
 - **Worker:** once, `npx wrangler secret put GEMINI_API_KEY -c worker/wrangler.jsonc`; then
   `npm run deploy:api` after each change. For your own copy, set `ALLOWED_ORIGINS` in
-  `worker/wrangler.jsonc` to the origin of your Pages site.
+  `worker/wrangler.jsonc` to the origin of your Pages site, and replace the KV namespace id there
+  with one of your own, from `npx wrangler kv namespace create pdf-insight-counters`.
 
 ## Checks
 
