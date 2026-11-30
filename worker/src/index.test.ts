@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_OCR_IMAGE_CHARS, MAX_REQUEST_CHARS } from '../../shared/api'
+import { GEMINI_DOWN_PER_DAY, MAX_OCR_IMAGE_CHARS, MAX_REQUEST_CHARS } from '../../shared/api'
 import type { Env } from './env'
 import worker from './index'
+import { fakeCounters } from './test/fake-counters'
 
 const ORIGIN = 'https://oleksandruskov.github.io'
 
@@ -36,6 +37,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     AI: { run: vi.fn(() => Promise.reject(new Error('unused'))) } as unknown as Ai,
     IP_LIMITER: limiter(true),
     GLOBAL_LIMITER: limiter(true),
+    COUNTERS: fakeCounters().kv,
     ...overrides,
   }
 }
@@ -154,6 +156,78 @@ describe('the Worker', () => {
 
     expect(response.status).toBe(429)
     expect(gemini).not.toHaveBeenCalled()
+  })
+
+  describe('the simulation that sends a request straight to Workers AI', () => {
+    const today = 'simulation:gemini-down:2026-11-30'
+    const geminiDown = { ...mergeBody, simulate: 'gemini-down' }
+
+    function workersAi() {
+      const run = vi.fn(() => Promise.reject(new Error('unused')))
+      return { run, binding: { run } as unknown as Ai }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T12:00:00Z') })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it(`runs ${String(GEMINI_DOWN_PER_DAY)} times a day, then answers without calling a model`, async () => {
+      const ai = workersAi()
+      const env = makeEnv({
+        AI: ai.binding,
+        COUNTERS: fakeCounters({ [today]: String(GEMINI_DOWN_PER_DAY) }).kv,
+      })
+
+      const response = await call(post('/api/merge', geminiDown), env)
+
+      expect(response.status).toBe(429)
+      expect(await errorCode(response)).toBe('SIMULATION_LIMIT')
+      expect(ai.run).not.toHaveBeenCalled()
+      expect(gemini).not.toHaveBeenCalled()
+    })
+
+    it('counts a run it lets through, and sends it to Workers AI only', async () => {
+      const ai = workersAi()
+      const counters = fakeCounters({ [today]: String(GEMINI_DOWN_PER_DAY - 1) })
+
+      await call(post('/api/merge', geminiDown), makeEnv({ AI: ai.binding, COUNTERS: counters.kv }))
+
+      expect(counters.store.get(today)).toBe(String(GEMINI_DOWN_PER_DAY))
+      expect(ai.run).toHaveBeenCalled()
+      expect(gemini).not.toHaveBeenCalled()
+    })
+
+    it('does not run when the count cannot be read, and logs why', async () => {
+      const ai = workersAi()
+      const counters = fakeCounters()
+      counters.get.mockRejectedValueOnce(new Error('KV GET failed: 500'))
+
+      const response = await call(
+        post('/api/merge', geminiDown),
+        makeEnv({ AI: ai.binding, COUNTERS: counters.kv }),
+      )
+
+      expect(response.status).toBe(503)
+      expect(await errorCode(response)).toBe('BUSY')
+      expect(ai.run).not.toHaveBeenCalled()
+      const logged = vi.mocked(console.info).mock.calls.flat().join(' ')
+      expect(logged).toContain('"failures":"counter-unavailable"')
+    })
+
+    it('leaves the count alone for every other request', async () => {
+      const counters = fakeCounters()
+      const env = makeEnv({ COUNTERS: counters.kv })
+
+      await call(post('/api/merge', mergeBody), env)
+      await call(post('/api/merge', { ...mergeBody, simulate: 'primary-down' }), env)
+
+      expect(counters.get).not.toHaveBeenCalled()
+      expect(counters.put).not.toHaveBeenCalled()
+    })
   })
 
   it('merges the parts with Gemini, the key in a header, and answers the demo', async () => {

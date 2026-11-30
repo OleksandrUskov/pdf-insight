@@ -26,6 +26,7 @@ import {
   readBodyWithLimit,
 } from './http'
 import { geminiProvider, workersAiProvider } from './providers'
+import { takeGeminiDownRun } from './simulation-cap'
 
 /** The JSON body of the longest allowed text request: Polish letters take two bytes in UTF-8. */
 const MAX_TEXT_BODY_BYTES = MAX_REQUEST_CHARS * 3
@@ -123,8 +124,9 @@ interface LogLine {
   ms: number
   code?: ApiErrorCode
   provider?: string
-  /** Why the fallback answered, or why every provider failed: codes only, see failureCode. */
+  /** Why the fallback answered: codes only, see failureCode. */
   fallback?: string
+  /** Why every provider failed, or why a check could not be made: codes only. */
   failures?: string
   attempts?: number
   pages?: number
@@ -191,6 +193,13 @@ async function handle(
   if (parsed === 'too-long') return fail('PAYLOAD_TOO_LARGE', 413)
   if (parsed === 'invalid') return fail('BAD_REQUEST', 400)
   if (parsed.simulate === 'rate-limited') return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
+  if (parsed.simulate === 'gemini-down') {
+    const run = await takeGeminiDownRun(env.COUNTERS)
+    if (run === 'used-up') return fail('SIMULATION_LIMIT', 429)
+    if (run === 'unavailable') {
+      return fail('BUSY', 503, { 'Retry-After': '60' }, { failures: 'counter-unavailable' })
+    }
+  }
 
   try {
     const answer = await parsed.run({

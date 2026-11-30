@@ -1,4 +1,4 @@
-import { MAX_DOCUMENT_CHARS } from '../../shared/api'
+import { GEMINI_DOWN_PER_DAY, MAX_DOCUMENT_CHARS } from '../../shared/api'
 import type { ApiProblem } from '../api/analyze-document'
 import { formatNumber } from './format'
 
@@ -30,6 +30,12 @@ export function analysisProblemMessage(problem: AnalysisProblem): ProblemMessage
     case 'BUSY':
       return {
         message: 'Serwer analizy jest teraz zajęty. Spróbuj ponownie za minutę.',
+        canRetry: true,
+      }
+    case 'SIMULATION_LIMIT':
+      // The retry button analyses the document again without the simulation.
+      return {
+        message: `Symulację „Gemini niedostępne” można uruchomić najwyżej ${String(GEMINI_DOWN_PER_DAY)} razy dziennie, żeby nie wyczerpać darmowego limitu modelu zapasowego. Na dziś ten limit został wykorzystany. „Spróbuj ponownie” przeanalizuje dokument bez symulacji.`,
         canRetry: true,
       }
     case 'AI_UNAVAILABLE':

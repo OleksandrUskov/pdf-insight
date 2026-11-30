@@ -11,4 +11,6 @@ export interface Env {
   AI: Ai
   IP_LIMITER: RateLimit
   GLOBAL_LIMITER: RateLimit
+  /** Workers KV: daily counters, see `simulation-cap.ts`. */
+  COUNTERS: KVNamespace
 }
