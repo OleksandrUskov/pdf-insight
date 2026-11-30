@@ -20,12 +20,12 @@ export default defineConfig({
         },
       },
       {
-        // Plain logic shared with the Worker runs without one.
+        // Plain logic shared with the Worker, and the Worker itself, run without one.
         extends: true,
         test: {
           name: 'shared',
           environment: 'node',
-          include: ['shared/**/*.test.ts'],
+          include: ['shared/**/*.test.ts', 'worker/**/*.test.ts'],
         },
       },
     ],
