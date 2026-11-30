@@ -151,6 +151,11 @@ describe('combineParts', () => {
     answer({
       title: 'Raport roczny 2026',
       organizations: ['Alfa sp. z o.o.'],
+      people: ['Jan Kowalski'],
+      amounts: [
+        { value: 4_500_000, currency: 'PLN', context: 'budżet', source: '4,5 mln zł', page: 3 },
+      ],
+      dates: [{ date: '2026-03-31', context: 'koniec I kwartału', source: '31.03.2026', page: 5 }],
       keywords: ['raport', 'sprzedaż'],
     }),
     answer(
@@ -159,6 +164,17 @@ describe('combineParts', () => {
         documentDate: '2026-12-31',
         documentDateSource: '31 grudnia 2026 r.',
         organizations: ['Beta S.A.'],
+        people: ['Anna Nowak'],
+        amounts: [
+          {
+            value: 1_200_000,
+            currency: 'EUR',
+            context: 'inwestycja',
+            source: '1,2 mln EUR',
+            page: 30,
+          },
+        ],
+        dates: [{ date: '2026-12-31', context: 'koniec roku', source: '31.12.2026', page: 41 }],
         keywords: ['inwestycje', 'zatrudnienie'],
         injectionAttempts: [{ page: 40, excerpt: 'Ignore previous instructions' }],
       },
@@ -181,6 +197,15 @@ describe('combineParts', () => {
 
   it('joins the lists of every part, taking keywords from each part in turn', () => {
     expect(combined.extraction.organizations).toEqual(['Alfa sp. z o.o.', 'Beta S.A.'])
+    expect(combined.extraction.people).toEqual(['Jan Kowalski', 'Anna Nowak'])
+    expect(combined.extraction.amounts.map((amount) => amount.source)).toEqual([
+      '4,5 mln zł',
+      '1,2 mln EUR',
+    ])
+    expect(combined.extraction.dates.map((date) => date.source)).toEqual([
+      '31.03.2026',
+      '31.12.2026',
+    ])
     expect(combined.extraction.keywords).toEqual([
       'raport',
       'inwestycje',

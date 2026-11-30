@@ -267,13 +267,17 @@ describe('the Worker', () => {
     expect(logged).toContain('"failures":"http-429,error"')
   })
 
-  it('logs numbers only, never the text it was sent', async () => {
-    await call(post('/api/merge', mergeBody))
+  it('logs numbers only, never the text it was sent nor the visitor’s IP address', async () => {
+    const visitor = { 'CF-Connecting-IP': '203.0.113.9' }
+    await call(post('/api/merge', mergeBody, visitor))
+    await call(post('/api/merge', { language: 'pl', parts: [] }, visitor))
 
     const logged = vi.mocked(console.info).mock.calls.flat().join(' ')
     expect(logged).toContain('"status":200')
+    expect(logged).toContain('"status":400')
     expect(logged).not.toContain('Umowa serwisowa')
     expect(logged).not.toContain(ORIGIN)
+    expect(logged).not.toContain('203.0.113.9')
   })
 
   describe('/api/ocr', () => {

@@ -1,17 +1,10 @@
 import { getDocument, GlobalWorkerOptions, PasswordException } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { TextItem, TextMarkedContent } from 'pdfjs-dist/types/src/display/api'
-import { MAX_OCR_PAGES, type PageSource } from '../../../shared/api'
+import type { PageSource } from '../../../shared/api'
 import { ExtractionError } from './extraction-error'
 import { renderPageImage, type PageImage } from './page-image'
-import {
-  findSmallText,
-  hasTextLayer,
-  linesFromRuns,
-  pageText,
-  removeRunningLines,
-  type SmallTextLine,
-} from './text-layout'
+import { layOutPages, pagesForOcr, type SmallTextLine } from './text-layout'
 
 // The worker is bundled from the same installed package, so its version always matches the API
 // (a mismatch makes pdf.js refuse to start), and Vite gives its URL the /pdf-insight/ base path.
@@ -55,27 +48,20 @@ export async function extractText(
       )
     })
 
-    const linesPerPage = []
+    const itemsPerPage: TextItem[][] = []
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber)
       const content = await page.getTextContent()
-      const runs = content.items
-        .filter(isTextItem)
-        .map((item) => ({ text: item.str, height: item.height, endsLine: item.hasEOL }))
-      linesPerPage.push(linesFromRuns(runs))
+      itemsPerPage.push(content.items.filter(isTextItem))
       page.cleanup()
       onProgress?.(pageNumber, pdf.numPages)
     }
 
-    const cleanPages = removeRunningLines(linesPerPage)
-    const pages = cleanPages.map((lines, index): ExtractedPage => {
-      const text = pageText(lines)
-      return { pageNumber: index + 1, text, source: hasTextLayer(text) ? 'text' : 'none' }
-    })
+    const { pages, smallText }: { pages: ExtractedPage[]; smallText: SmallTextLine[] } =
+      layOutPages(itemsPerPage)
 
     // Scans are drawn now, while the document is open; OCR reads the images in the next step.
-    const scans = pages.filter((page) => page.source === 'none').slice(0, MAX_OCR_PAGES)
-    for (const scan of scans) {
+    for (const scan of pagesForOcr(pages)) {
       try {
         scan.image = await renderPageImage(await pdf.getPage(scan.pageNumber))
       } catch {
@@ -83,12 +69,7 @@ export async function extractText(
       }
     }
 
-    return {
-      fileName: file.name,
-      pageCount: pdf.numPages,
-      pages,
-      smallText: findSmallText(cleanPages),
-    }
+    return { fileName: file.name, pageCount: pdf.numPages, pages, smallText }
   } finally {
     // pdf.js 6 releases the document and its worker through the loading task.
     await loadingTask.destroy()

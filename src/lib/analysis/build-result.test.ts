@@ -43,9 +43,10 @@ const extraction: Extraction = {
     { source: '1 PLN', page: 2, value: 1, currency: 'PLN', context: 'wartość umowy' },
     { source: '99 000 zł', page: 1, value: 99000, currency: 'PLN', context: 'budżet' },
   ],
+  // Out of order on purpose: the result must sort them.
   dates: [
-    { source: '1 września 2026 r.', page: 1, date: '2026-09-01', context: 'zawarcie umowy' },
     { source: 'I kwartale 2027 r.', page: 2, date: '2027-01-01', context: 'rozliczenie' },
+    { source: '1 września 2026 r.', page: 1, date: '2026-09-01', context: 'zawarcie umowy' },
     { source: '15 maja 2026 r.', page: 1, date: '2026-05-15', context: 'odbiór' },
   ],
   keywords: ['serwis', 'Serwis', 'wynagrodzenie'],
@@ -108,6 +109,28 @@ describe('buildResult', () => {
 
   it('keeps organisations found in the text and drops invented ones', () => {
     expect(result.entities.organizations).toEqual(['Przykład sp. z o.o.', 'Kowalski Serwis S.A.'])
+  })
+
+  it('lists an amount, a date and a person that two parts both report only once', () => {
+    const [firstAmount] = extraction.amounts
+    const [firstDate] = extraction.dates
+    const twice = buildResult(
+      {
+        ...response,
+        extraction: {
+          ...extraction,
+          people: [...extraction.people, 'Anna Nowak'],
+          amounts: firstAmount ? [...extraction.amounts, firstAmount] : extraction.amounts,
+          dates: firstDate ? [...extraction.dates, firstDate] : extraction.dates,
+        },
+      },
+      document,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+
+    expect(twice.entities.people).toEqual(result.entities.people)
+    expect(twice.amounts).toEqual(result.amounts)
+    expect(twice.dates).toEqual(result.dates)
   })
 
   it('joins the summary sentences and removes duplicate keywords', () => {
