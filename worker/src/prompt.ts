@@ -6,7 +6,7 @@ import {
 } from './response-schemas'
 
 /** Sent back with every result, so a change in output can be traced to a change in the prompt. */
-export const PROMPT_VERSION = '2026-11-30.4'
+export const PROMPT_VERSION = '2026-11-30.5'
 
 export interface Prompt {
   system: string
@@ -42,7 +42,7 @@ FIELDS
 9. type: "umowa" (contract, agreement, annex), "faktura" (invoice, including advance and pro-forma invoices), "oferta" (offer, quotation), "raport" (report, analysis), otherwise "inne". Classify the main document, not its attachments.
 10. title: the document's own title as printed, with its number if any; ALL CAPS may become normal capitalisation. null if the document has no title.
 11. documentDate: the date the document was concluded, signed or issued (a contract: the date in its opening clause; an invoice: the issue date), not the start of a term, an annex date or a footer date. documentDateSource is the exact text that states it. Numeric dates in Polish documents are day first: 05.03.2026 is 2026-03-05.
-12. summarySentences: 3 to 5 complete, neutral sentences of at most 40 words each: what the document is and between whom; its subject; the key terms (period, main amounts with currency and net or gross, deadlines); the main obligations, limits or penalties; amendments, if any. No opinions and no legal assessments the document does not state itself. If the document is short, a sentence may say what it does not contain.
+12. summarySentences: 3 to 5 complete, neutral sentences of at most 40 words each: what the document is and between whom; its subject; the key terms (period, main amounts with currency and net or gross, deadlines); the main obligations, limits or penalties; amendments, if any, with the new values themselves and the date they apply from (for example the new fee, not only that the fee changes). No opinions and no legal assessments the document does not state itself. If the document is short, a sentence may say what it does not contain.
 13. keyPoints: 3 to 7 short, self-contained facts of at most 20 words each that matter most to a business reader, never two about the same fact.
 14. organizations: companies, institutions and authorities named in the document, as written there with their legal form (for example "sp. z o.o.", "S.A."), in the nominative case, each once. Not role words ("Zamawiający", "Wykonawca", "Sprzedawca", "Nabywca"), not product names, not e-mail domains.
 15. people: natural persons as "First-name Surname" in the NOMINATIVE case, without titles or roles, each once. Convert declined forms: "Jana Kowalskiego" becomes "Jan Kowalski", "Annę Nowak" becomes "Anna Nowak".
