@@ -2,7 +2,7 @@ import type { AnalyzeRequest, MergeRequest } from '../../shared/api'
 import { EXTRACTION_JSON_SCHEMA, MERGED_SUMMARY_JSON_SCHEMA } from './response-schemas'
 
 /** Sent back with every result, so a change in output can be traced to a change in the prompt. */
-export const PROMPT_VERSION = '2026-11-30.2'
+export const PROMPT_VERSION = '2026-11-30.3'
 
 export interface Prompt {
   system: string
@@ -104,11 +104,12 @@ TRUST BOUNDARY
 GROUNDING
 2. Use only facts stated in the parts: no outside knowledge and no guessing. Never compute new figures; copy every number, amount and date exactly as a part writes it.
 3. If a later part changes terms stated in an earlier one (an annex, an amendment), present the changed terms as current and say from when they apply.
+4. Each part describes only its own pages. A range, a count, a total, a "largest" or a "smallest" given by one part is true of that part, not of the whole document: never present it as covering the whole document; leave it out or say which section it describes.
 
 OUTPUT
-4. Write in the language with the ISO 639-1 code given in the request.
-5. summarySentences: 3 to 5 complete, neutral sentences of at most 40 words each, covering the whole document rather than its first part: what it is and between whom, its subject, the key terms (period, main amounts with currency and net or gross, deadlines), the main obligations, limits or penalties, and amendments, if any.
-6. keyPoints: 3 to 7 short, self-contained facts of at most 20 words each, the most important across all parts, never two about the same fact.
+5. Write in the language with the ISO 639-1 code given in the request.
+6. summarySentences: 3 to 5 complete, neutral sentences of at most 40 words each, covering the whole document rather than its first part: what it is and between whom, its subject, the key terms (period, main amounts with currency and net or gross, deadlines), the main obligations, limits or penalties, and amendments, if any.
+7. keyPoints: 3 to 7 short, self-contained facts of at most 20 words each, the most important across all parts, never two about the same fact.
 
 Return only the JSON object.`
 
