@@ -1,6 +1,12 @@
 import type { Analysis } from '../../shared/analysis-schema'
 import { countOf, PAGE_FORMS } from '../lib/format'
-import { documentTypeLabel, formatDate, formatMoney, languageName } from '../lib/display'
+import {
+  documentTypeLabel,
+  fallbackReasonText,
+  formatDate,
+  formatMoney,
+  languageName,
+} from '../lib/display'
 
 function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   const notes: string[] = []
@@ -178,6 +184,8 @@ export function ResultView({ result }: { result: Analysis }) {
           {meta.attempts === 1 ? '1 próba' : `${String(meta.attempts)} próby`},{' '}
           {(meta.durationMs / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s.
           {meta.parts && ` Długi dokument: przeanalizowano go w ${String(meta.parts)} częściach.`}
+          {meta.fallbackReason &&
+            ` Odpowiedział model zapasowy, ${fallbackReasonText(meta.fallbackReason)}.`}
         </p>
       )}
     </>

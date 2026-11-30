@@ -20,7 +20,15 @@ export class ProviderError extends Error {
   }
 }
 
-const MAX_OUTPUT_TOKENS = 8192
+/** The longest answer either model may give, in tokens. */
+export const MAX_OUTPUT_TOKENS = 8192
+
+/**
+ * The window of the default fallback model, @cf/meta/llama-3.3-70b-instruct-fp8-fast, its answer
+ * included (Cloudflare's model page). Every request is sized to fit it (MAX_REQUEST_CHARS); a
+ * different FALLBACK_MODEL means measuring again.
+ */
+export const FALLBACK_WINDOW_TOKENS = 24_000
 
 const geminiResponseSchema = z.object({
   candidates: z

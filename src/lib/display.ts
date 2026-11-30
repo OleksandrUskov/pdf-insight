@@ -1,4 +1,4 @@
-import type { Analysis, DocumentType } from '../../shared/analysis-schema'
+import type { Analysis, DocumentType, FallbackReason } from '../../shared/analysis-schema'
 
 /** How results are written for a Polish reader; the JSON itself stays in ISO formats. */
 
@@ -51,4 +51,15 @@ export function formatDate(iso: string, precision: DateItem['precision'] = 'day'
       ? { month: 'long', year: 'numeric', timeZone: 'UTC' }
       : { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }
   return new Intl.DateTimeFormat('pl-PL', options).format(date)
+}
+
+const FALLBACK_REASON_TEXT: Record<FallbackReason, string> = {
+  quota: 'bo wyczerpał się limit zapytań do Gemini',
+  timeout: 'bo Gemini nie odpowiedziało na czas',
+  error: 'bo Gemini było niedostępne',
+}
+
+/** Why the fallback model answered, completing "Odpowiedział model zapasowy, …". */
+export function fallbackReasonText(reason: FallbackReason): string {
+  return FALLBACK_REASON_TEXT[reason]
 }

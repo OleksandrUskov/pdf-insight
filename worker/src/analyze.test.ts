@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AnalyzeRequest, MergeRequest, Simulation } from '../../shared/api'
 import type { Extraction } from '../../shared/extraction-schema'
-import { AiInvalidError, AiUnavailableError, analyzeDocument, mergeSummaries } from './analyze'
+import {
+  AiInvalidError,
+  AiUnavailableError,
+  analyzeDocument,
+  failureCode,
+  mergeSummaries,
+} from './analyze'
 import type { Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
 
@@ -100,16 +106,67 @@ describe('analyzeDocument', () => {
     expect(gemini.generate).toHaveBeenCalledTimes(2)
   })
 
-  it('asks the fallback model when Gemini does not answer', async () => {
-    const gemini = fakeModel('gemini', [new ProviderError('quota', 429)])
+  it('asks the fallback model when Gemini does not answer, even after its second try', async () => {
+    const gemini = fakeModel('gemini', [
+      new ProviderError('quota', 429),
+      new ProviderError('quota', 429),
+    ])
     const workersAi = fakeModel('workers-ai', [json(valid)])
 
     const result = await analyzeDocument(request(), {
       primary: gemini.provider,
       fallback: workersAi.provider,
+      retryDelayMs: 0,
     })
 
-    expect(result.meta).toMatchObject({ provider: 'workers-ai', model: 'workers-ai-test' })
+    expect(gemini.generate).toHaveBeenCalledTimes(2)
+
+    expect(result.meta).toMatchObject({
+      provider: 'workers-ai',
+      model: 'workers-ai-test',
+      fallbackReason: 'quota',
+    })
+  })
+
+  it('tries Gemini once more after a 503, and keeps its answer', async () => {
+    const gemini = fakeModel('gemini', [new ProviderError('overloaded', 503), json(valid)])
+    const workersAi = fakeModel('workers-ai', [])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: workersAi.provider,
+      retryDelayMs: 0,
+    })
+
+    expect(result.meta).toMatchObject({ provider: 'gemini', attempts: 1 })
+    expect(result.meta.fallbackReason).toBeUndefined()
+    expect(gemini.generate).toHaveBeenCalledTimes(2)
+    expect(workersAi.generate).not.toHaveBeenCalled()
+  })
+
+  it('does not try Gemini again after an error that waiting cannot fix', async () => {
+    const gemini = fakeModel('gemini', [new ProviderError('bad request', 400), json(valid)])
+    const workersAi = fakeModel('workers-ai', [json(valid)])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: workersAi.provider,
+      retryDelayMs: 0,
+    })
+
+    expect(gemini.generate).toHaveBeenCalledOnce()
+    expect(result.meta).toMatchObject({ provider: 'workers-ai', fallbackReason: 'error' })
+  })
+
+  it('says nothing about a fallback when Gemini answered', async () => {
+    const gemini = fakeModel('gemini', [json(valid)])
+
+    const result = await analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: fakeModel('workers-ai', []).provider,
+    })
+
+    expect(result.meta.fallbackReason).toBeUndefined()
   })
 
   it('skips Gemini entirely when the primary-down fault is injected', async () => {
@@ -124,13 +181,25 @@ describe('analyzeDocument', () => {
     expect(gemini.generate).not.toHaveBeenCalled()
   })
 
-  it('reports that no model is available when both fail', async () => {
-    const gemini = fakeModel('gemini', [new ProviderError('down', 503)])
-    const workersAi = fakeModel('workers-ai', [new ProviderError('down', null)])
+  it('reports that no model is available when both fail, with why each failed', async () => {
+    const gemini = fakeModel('gemini', [
+      new ProviderError('down', 503),
+      new ProviderError('down', 503),
+    ])
+    const workersAi = fakeModel('workers-ai', [
+      new ProviderError('Workers AI failed', null, {
+        cause: new Error('4006: you have used up your daily free allocation of 10,000 neurons'),
+      }),
+    ])
 
-    await expect(
-      analyzeDocument(request(), { primary: gemini.provider, fallback: workersAi.provider }),
-    ).rejects.toBeInstanceOf(AiUnavailableError)
+    const failure = analyzeDocument(request(), {
+      primary: gemini.provider,
+      fallback: workersAi.provider,
+      retryDelayMs: 0,
+    })
+
+    await expect(failure).rejects.toBeInstanceOf(AiUnavailableError)
+    await expect(failure).rejects.toMatchObject({ failures: ['http-503', 'ai-4006'] })
   })
 
   it('sends a summary with an amount the document does not state back for a retry', async () => {
@@ -227,5 +296,19 @@ describe('mergeSummaries', () => {
         fallback: fakeModel('workers-ai', []).provider,
       }),
     ).rejects.toBeInstanceOf(AiInvalidError)
+  })
+})
+
+describe('failureCode', () => {
+  it('names an HTTP status, a Workers AI error number, a timeout, or nothing more', () => {
+    const timeout = new DOMException('The operation timed out', 'TimeoutError')
+
+    expect(failureCode(new ProviderError('quota', 429))).toBe('http-429')
+    expect(failureCode(new ProviderError('x', null, { cause: new Error('3040: busy') }))).toBe(
+      'ai-3040',
+    )
+    expect(failureCode(new Error('AiError: 5007: No such model'))).toBe('ai-5007')
+    expect(failureCode(timeout)).toBe('timeout')
+    expect(failureCode(new Error('the document said: 2026: Jan Kowalski, 12 500 zł'))).toBe('error')
   })
 })
