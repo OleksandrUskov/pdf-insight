@@ -1,12 +1,13 @@
 import { collapseSpaces, fold } from './text'
 
 /**
- * Reading dates the way Polish documents write them: "12.03.2026" (day first, never month
- * first), "1 kwietnia 2026 r.", "wtorek, 24 lutego 2026 r.", "I kwartał 2027 r.". The model quotes
- * the date; this code turns the quote into YYYY-MM-DD and says how precise it is.
+ * Reading dates as Polish and English documents write them: "12.03.2026", "1 kwietnia 2026 r.",
+ * "wtorek, 24 lutego 2026 r.", "I kwartał 2027 r.", "March 12, 2026", "Q3 2026". A numeric date
+ * is read day first; monthFirstReading gives the other reading when the model chose it. The model
+ * quotes the date; this code turns the quote into YYYY-MM-DD and says how precise it is.
  */
 
-/** Polish month names in the genitive ("1 kwietnia") and the nominative ("kwiecień 2026"), folded. */
+/** Polish month names, genitive ("1 kwietnia") and nominative ("kwiecień 2026"), folded. */
 const MONTHS_GENITIVE = [
   'stycznia',
   'lutego',

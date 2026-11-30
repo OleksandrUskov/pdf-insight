@@ -14,7 +14,9 @@ import { extractionSchema, mergedSummarySchema, ocrSchema } from './extraction-s
  *   tokens); 30,000 characters stay inside the window even at 2.2;
  * - Gemini's free tier allows 250,000 input tokens a minute, and at most 12 requests a minute
  *   pass the Worker: 12 requests of this size come to about 182,000 tokens at 2.2 characters a
- *   token. `worker/src/request-budget.test.ts` checks this arithmetic against both limits.
+ *   token. `worker/src/request-budget.test.ts` checks this arithmetic against both limits. That
+ *   bounds first attempts: a retry is one more call, and what Gemini refuses goes to the next
+ *   model in the chain (decision 0007).
  */
 export const MAX_REQUEST_CHARS = 30_000
 
@@ -27,7 +29,8 @@ export const PART_CHARS = 25_000
 
 /**
  * At most this many parts: with the merge call, one long document makes MAX_PARTS + 1 requests,
- * which stays under the Worker's limit of 10 requests a minute per visitor.
+ * which a visitor's budget of analyses a minute must hold (IP_LIMITER in wrangler.jsonc, checked
+ * by request-budget.test.ts).
  */
 export const MAX_PARTS = 6
 
@@ -44,7 +47,7 @@ export const SIMULATIONS = [
   'invalid-twice',
   /** The main model does not answer: the second Gemini model takes over. */
   'primary-down',
-  /** No Gemini model answers: Workers AI takes over. At most GEMINI_DOWN_PER_DAY times a day. */
+  /** No Gemini model answers: Workers AI takes over. At most GEMINI_DOWN_PER_DAY requests a day. */
   'gemini-down',
   'rate-limited',
 ] as const
@@ -52,8 +55,9 @@ export type Simulation = (typeof SIMULATIONS)[number]
 
 /**
  * `gemini-down` sends its request straight to Workers AI, whose free allocation is small and
- * daily, so the Worker runs it at most this many times a day, for all visitors together. The rest
- * of the allocation stays for real Gemini outages.
+ * daily, so the Worker takes at most this many such requests a day, for all visitors together.
+ * It counts requests, not documents: one analysed in parts uses one for each part and one for the
+ * merge. The rest of the allocation stays for real Gemini outages.
  */
 export const GEMINI_DOWN_PER_DAY = 5
 
@@ -154,8 +158,8 @@ export type MergeResponse = z.infer<typeof mergeResponseSchema>
 
 /**
  * `POST /api/ocr` (F-10): the image of one scanned page, as base64 JPEG, read by Gemini. One page
- * per request keeps each body small for a free Worker's CPU; at most MAX_OCR_PAGES of a document
- * are read, so with its analysis a document stays under the visitor's limit of requests a minute.
+ * per request keeps each body small for a free Worker's CPU. At most MAX_OCR_PAGES of a document
+ * are read, which a visitor's budget of OCR requests a minute must hold (OCR_LIMITER).
  */
 export const MAX_OCR_PAGES = 5
 /** About 1.5 MB of JPEG: a page rendered at 1,600 pixels on its long side is far smaller. */

@@ -30,7 +30,6 @@ export function countOf(count: number, forms: NounForms): string {
 }
 
 export const PAGE_FORMS: NounForms = { one: 'strona', few: 'strony', many: 'stron' }
-export const CHARACTER_FORMS: NounForms = { one: 'znak', few: 'znaki', many: 'znaków' }
 export const ATTEMPT_FORMS: NounForms = { one: 'próba', few: 'próby', many: 'prób' }
 
 /** "4", "4 i 7", "4, 7 i 9": a list the way a Polish sentence says it. */

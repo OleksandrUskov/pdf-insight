@@ -29,18 +29,23 @@ Every answer passes through the same chain. A step that fails stops it.
 3. **Repair in code, before validation.** A Markdown fence, prose around the object and trailing
    commas are removed. Each repair is recorded in `meta.repairs`.
 4. **Validation in the Worker.** The answer is checked with Zod, then with the rules a schema cannot
-   express: a lowercase ISO 639-1 language code, a real calendar date, and no summary sentence that
-   names an amount of money the document does not contain.
+   express: a lowercase ISO 639-1 language code, a real calendar day for every date in the list,
+   and no summary sentence that names an amount of money the document does not contain.
 5. **One retry.** A failed answer goes back to the model once, with the list of problems. If the
    second answer still fails the schema, the Worker returns `AI_INVALID_RESPONSE`. The app shows a
    Polish message and a retry button, and the retry reuses the text already read, without reading
    the PDF again.
 6. **Grounding in the browser.** Every amount and date carries the exact words it was read from
    (`source`). The app looks for that quote in the document text, on word boundaries, with the
-   hidden instruction's lines masked out. The number, the currency and the date are then parsed from
-   the quote by code, not taken from the model. Names are looked up by their stem, so "Jana
-   Kowalskiego" in the text confirms "Jan Kowalski". Anything that cannot be found is left out and
-   listed in `meta.dropped` with the reason.
+   hidden instruction's lines masked out. An amount's value and currency are then read from the
+   quote by code, from the figure next to the currency, never taken from the model. A quote that
+   holds no figure proves nothing, so then the document's own words for the model's figure are
+   needed, as for a quote that is not found; the result shows those words and their page. A date
+   is parsed from its quote the same way. Only a quote the parser cannot read ("do końca 2026 r.")
+   keeps the model's reading, and only if the quote states that year; a numeric date the model read
+   month first keeps that reading. Names are looked up by their stem, so "Jana Kowalskiego" in the
+   text confirms "Jan Kowalski". Anything that cannot be found is left out and listed in
+   `meta.dropped` with the reason.
 7. **The brief's schema last.** The assembled result is validated with the schema from section 04
    of the brief (`shared/analysis-schema.ts`) before anything is displayed or downloaded.
 
@@ -49,8 +54,9 @@ has only 10 ms of CPU time per request.
 
 ## Consequences
 
-- An amount or a date in the tables cannot be invented: one that is not in the document does not
-  survive step 6.
+- An amount in the tables cannot be invented: its value is read from words the document contains.
+  A date can carry the model's reading only where the parser cannot read the quote, and then only
+  within the year the quote states.
 - The summary is prose and cannot be checked word by word. Its sentences are checked for money only.
   One that still names an unknown amount after the retry is listed in `meta.unverifiedSentences`
   and shown as a warning.

@@ -134,9 +134,9 @@ interface LogLine {
   ms: number
   code?: ApiErrorCode
   provider?: string
-  /** Why the fallback answered: codes only, see failureCode. */
+  /** Why the fallback answered: quota, timeout or error. */
   fallback?: string
-  /** Why every provider failed, or why a check could not be made: codes only. */
+  /** Why each model that did not answer failed, or why a check could not be made: codes only. */
   failures?: string
   attempts?: number
   pages?: number

@@ -38,7 +38,7 @@ const FAULTS: readonly FaultOption[] = [
   {
     fault: 'gemini-down',
     label: 'Gemini niedostępne',
-    expected: `Serwer pomija oba modele Gemini i używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy. Działa najwyżej ${String(GEMINI_DOWN_PER_DAY)} razy dziennie, łącznie dla wszystkich: model zapasowy ma mały dzienny limit.`,
+    expected: `Serwer pomija oba modele Gemini i używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy. Serwer przyjmuje najwyżej ${String(GEMINI_DOWN_PER_DAY)} takich zapytań dziennie, łącznie dla wszystkich: model zapasowy ma mały dzienny limit. Dokument analizowany w częściach zużywa jedno na każdą część i jedno na scalenie.`,
   },
   {
     fault: 'rate-limited',

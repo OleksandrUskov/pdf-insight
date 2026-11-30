@@ -1,11 +1,13 @@
 /* Colours are chosen for WCAG 2.2 AA: body and muted text reach at least 4.5:1 on their
-   backgrounds, borders and focus rings at least 3:1. */
+   backgrounds; the outlines of controls and the focus ring at least 3:1. Card borders and
+   separators only group content, so they are lighter. */
 :root {
   --color-bg: #f4f5f7;
   --color-surface: #ffffff;
   --color-text: #1b1e24;
   --color-muted: #4b5563;
   --color-border: #c9ced6;
+  --color-control-border: #7c8491;
   --color-accent: #2f4ac0;
   --color-accent-soft: #e8ecfb;
   --color-error-bg: #fdeceb;
@@ -92,7 +94,7 @@ h3 {
   padding: calc(var(--space) * 2) var(--space);
   text-align: center;
   background: var(--color-surface);
-  border: 2px dashed var(--color-border);
+  border: 2px dashed var(--color-control-border);
   border-radius: var(--radius);
   transition:
     border-color 0.15s,
@@ -252,7 +254,7 @@ h3 {
 /* For a secondary action next to a main one, such as removing an entry. */
 .button--quiet {
   color: var(--color-muted);
-  border-color: var(--color-border);
+  border-color: var(--color-control-border);
 }
 
 .button:disabled {

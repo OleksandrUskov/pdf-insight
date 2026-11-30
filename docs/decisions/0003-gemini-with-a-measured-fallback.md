@@ -30,8 +30,9 @@ retry handles that ([0004](0004-trust-nothing-the-model-says.md)).
 | Llama 3.3 70B fp8-fast                       | 23 s          | chosen: valid on the first attempt, names in the nominative, the injection ignored |
 
 The Worker caps traffic below Gemini's free per-minute limit: 12 requests a minute for everyone
-together, and 10 a minute for one IP address. The per-IP limit is generous on purpose, because
-reviewers may share one office address.
+together. One IP address may send 10 analyses or merges and 5 scanned pages a minute, enough for the
+largest document the app sends; generous on purpose, because reviewers may share one office
+address.
 
 ## Consequences
 

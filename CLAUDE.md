@@ -50,7 +50,8 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
 4. **Missing information is `null` or `[]`, never a guess** (brief). Dates ISO 8601, currencies
    ISO 4217, keys in English, values in the document's language.
 5. **No `any`, no `console.log`, no `dangerouslySetInnerHTML`**; TypeScript strict with zero errors
-   (brief). ESLint enforces the first two.
+   (brief). ESLint enforces the first two in the app and the Worker. The e2e script, a terminal tool
+   run by hand, prints its report with `console.log`.
 6. **Every user-facing string is Polish**; the UI works from 360 px wide and with the keyboard alone
    (brief).
 7. **The user is told that the document text goes to an AI API** before it is sent (brief).
@@ -85,7 +86,8 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
 - GitHub Pages serves the app under `/pdf-insight/`, set as `base` in `vite.config.ts`.
 - Zod is version 4: `z.number().finite()` is a deprecated no-op (numbers reject Infinity and NaN
   already), dates use `z.iso.date()`, errors are formatted with `z.prettifyError()`.
-- `fileName` and `pages` are never asked of the model; the app knows them and the Worker adds them.
+- `fileName` and `pages` are never asked of the model; the app knows them and adds them itself in
+  `buildResult`. The Worker never receives the file name.
 - The fallback model is chosen by measurement on the test contract, not by its spec sheet: Gemma 4 26B
   took 108 s (over the 30 s budget), Llama 3.3 70B fp8-fast 23 s. Workers AI has two request formats
   (`@cf/meta/` models take the bare schema and `max_tokens`); `workersAiInput` picks the right one.
