@@ -25,6 +25,7 @@ const done: AnalysisState = {
   result: { ...briefExample, meta },
   document: null,
   savedAt: null,
+  run: 1,
 }
 
 async function renderOpen(state: AnalysisState, { canRun = true, busy = false } = {}) {
@@ -89,5 +90,25 @@ describe('DiagnosticsPanel', () => {
     await renderOpen(done, { busy: true })
 
     for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
+  })
+
+  const failedOver = { ...meta, fallbackReason: 'error' as const }
+
+  it('names the fallback model and why it answered, when it did', async () => {
+    await renderOpen({
+      ...done,
+      result: { ...briefExample, meta: { ...failedOver, provider: 'workers-ai' } },
+    })
+
+    expect(screen.getByText('Model zapasowy').nextElementSibling).toHaveTextContent(
+      'bo Gemini było niedostępne',
+    )
+  })
+
+  it('does not name the fallback model when the second Gemini model answered', async () => {
+    await renderOpen({ ...done, result: { ...briefExample, meta: failedOver } })
+
+    expect(screen.getByText('Liczba prób')).toBeInTheDocument()
+    expect(screen.queryByText('Model zapasowy')).not.toBeInTheDocument()
   })
 })

@@ -9,6 +9,9 @@ interface UploadZoneProps {
 /** Whether a drag carries files from the disk, rather than text or a link from the page. */
 const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
 
+/** The page has one upload zone; other parts of the page return focus to its input by this id. */
+export const UPLOAD_INPUT_ID = 'pdf-file'
+
 /**
  * Drag and drop plus a real file input. The input stays in the tab order (it is only visually
  * hidden), so the keyboard and screen readers get the browser's native file picker.
@@ -18,7 +21,7 @@ const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes('F
  * a file is dragged over the page, the zone is highlighted.
  */
 export function UploadZone({ onFile, onTooManyFiles, disabled = false }: UploadZoneProps) {
-  const inputId = useId()
+  const inputId = UPLOAD_INPUT_ID
   const hintId = useId()
   const [isDragging, setIsDragging] = useState(false)
 

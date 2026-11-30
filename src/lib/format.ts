@@ -7,8 +7,10 @@ export function formatNumber(value: number): string {
   return decimal.format(value)
 }
 
-export function formatMegabytes(bytes: number): string {
-  return `${decimal.format(bytes / 1024 / 1024)} MB`
+/** "10,5 MB". Rounded up to a tenth where a size is compared with a limit, so 10 MB + 1 byte is "10,1 MB". */
+export function formatMegabytes(bytes: number, rounding: 'nearest' | 'up' = 'nearest'): string {
+  const megabytes = bytes / 1024 / 1024
+  return `${decimal.format(rounding === 'up' ? Math.ceil(megabytes * 10) / 10 : megabytes)} MB`
 }
 
 interface NounForms {

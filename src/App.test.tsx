@@ -74,4 +74,29 @@ describe('App', () => {
     expect(localStorage.getItem(HISTORY_KEY)).not.toContain('umowa.pdf')
     expect(localStorage.getItem(HISTORY_KEY)).toContain('faktura.pdf')
   })
+
+  it('keeps keyboard focus in the list after a removal, and on the file input after clearing it', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: umowa.pdf' }))
+    expect(screen.getByRole('button', { name: 'Pokaż wynik: faktura.pdf' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Wyczyść historię' }))
+    expect(screen.getByLabelText(/Przeciągnij plik PDF tutaj/)).toHaveFocus()
+  })
+
+  it('does not carry «Skopiowano» over to another saved result', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: umowa.pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Kopiuj' }))
+    expect(screen.getByRole('button', { name: 'Skopiowano' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: faktura.pdf' }))
+    expect(screen.getByRole('button', { name: 'Kopiuj' })).toBeInTheDocument()
+  })
 })

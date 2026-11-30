@@ -22,7 +22,7 @@ describe('DocumentWarnings', () => {
   it('names several pages without text in the plural', () => {
     render(<DocumentWarnings pagesWithoutText={[2, 11]} ocrPages={[]} smallText={[]} />)
 
-    expect(screen.getByRole('listitem')).toHaveTextContent('Strony 2, 11 nie zawierają')
+    expect(screen.getByRole('listitem')).toHaveTextContent('Strony 2 i 11 nie zawierają')
   })
 
   it('quotes text hidden in a tiny font and says it is not followed', () => {

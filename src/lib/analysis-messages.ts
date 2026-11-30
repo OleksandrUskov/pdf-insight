@@ -2,7 +2,8 @@ import { GEMINI_DOWN_PER_DAY, MAX_DOCUMENT_CHARS } from '../../shared/api'
 import type { ApiProblem } from '../api/analyze-document'
 import { formatNumber } from './format'
 
-export type AnalysisProblem = ApiProblem | 'RESULT_INVALID'
+/** OCR_FAILED: every scan of a document without a text layer failed to be read, so there is no text. */
+export type AnalysisProblem = ApiProblem | 'RESULT_INVALID' | 'OCR_FAILED'
 
 interface ProblemMessage {
   message: string
@@ -13,6 +14,12 @@ interface ProblemMessage {
 /** Every failure of the analysis step, in Polish, with whether a retry makes sense. */
 export function analysisProblemMessage(problem: AnalysisProblem): ProblemMessage {
   switch (problem) {
+    case 'OCR_FAILED':
+      return {
+        message:
+          'Ten PDF składa się ze skanów, a ich odczyt (OCR) się nie udał. Spróbuj ponownie za chwilę.',
+        canRetry: true,
+      }
     case 'NETWORK':
       return {
         message:

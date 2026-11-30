@@ -95,7 +95,8 @@ export function requestOcr(request: OcrRequest): Promise<OcrResponse> {
 /**
  * Reads the scanned pages of a document with OCR (F-10), all at the same time. A page that cannot
  * be read keeps no text, and the analysis goes on without it; the user is told which page it was.
- * The images are dropped either way: they are not needed once read.
+ * A page whose request failed keeps its image, so a retry can read it again; a page OCR answered
+ * for drops it, even when the answer was empty.
  */
 export async function recognizeScans(
   document: ExtractedDocument,
@@ -106,7 +107,7 @@ export async function recognizeScans(
 
   let done = 0
   onProgress?.(done, scans.length)
-  const texts = new Map<number, string>()
+  const answered = new Map<number, string>()
   await Promise.all(
     scans.map(async ({ pageNumber, image }) => {
       try {
@@ -116,7 +117,7 @@ export async function recognizeScans(
           mimeType: image.mimeType,
           image: image.data,
         })
-        if (text.trim()) texts.set(pageNumber, text)
+        answered.set(pageNumber, text.trim())
       } catch {
         // Left without text: the warnings name the page.
       } finally {
@@ -127,9 +128,10 @@ export async function recognizeScans(
   )
 
   const pages = document.pages.map((page): ExtractedPage => {
-    const text = texts.get(page.pageNumber)
+    const text = answered.get(page.pageNumber)
     if (text) return { pageNumber: page.pageNumber, text, source: 'ocr' }
-    return { pageNumber: page.pageNumber, text: page.text, source: page.source }
+    const unread = { pageNumber: page.pageNumber, text: page.text, source: page.source }
+    return text === undefined && page.image ? { ...unread, image: page.image } : unread
   })
   return { ...document, pages }
 }

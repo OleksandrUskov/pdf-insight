@@ -1,3 +1,4 @@
+import { listInPolish } from '../lib/format'
 import type { SmallTextLine } from '../lib/pdf/text-layout'
 
 const EXCERPT_LENGTH = 120
@@ -6,16 +7,18 @@ function excerpt(text: string): string {
   return text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text
 }
 
+const pageList = (pageNumbers: readonly number[]) => listInPolish(pageNumbers.map(String))
+
 function pagesWithoutTextMessage(pageNumbers: number[]): string {
   return pageNumbers.length === 1
-    ? `Strona ${pageNumbers.join('')} nie zawiera tekstu do odczytania (to prawdopodobnie skan), więc jej treść nie trafi do analizy.`
-    : `Strony ${pageNumbers.join(', ')} nie zawierają tekstu do odczytania (to prawdopodobnie skany), więc ich treść nie trafi do analizy.`
+    ? `Strona ${pageList(pageNumbers)} nie zawiera tekstu do odczytania (to prawdopodobnie skan), więc jej treść nie trafi do analizy.`
+    : `Strony ${pageList(pageNumbers)} nie zawierają tekstu do odczytania (to prawdopodobnie skany), więc ich treść nie trafi do analizy.`
 }
 
 function ocrPagesMessage(pageNumbers: readonly number[]): string {
   return pageNumbers.length === 1
-    ? `Strona ${pageNumbers.join('')} to skan: jej tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
-    : `Strony ${pageNumbers.join(', ')} to skany: ich tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
+    ? `Strona ${pageList(pageNumbers)} to skan: jej tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
+    : `Strony ${pageList(pageNumbers)} to skany: ich tekst odczytano automatycznie (OCR), więc może zawierać błędy odczytu.`
 }
 
 interface Props {
