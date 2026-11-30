@@ -23,7 +23,9 @@ fallback, which cannot read 60,000 characters, and the whole document failed in 
 
 ## Decision
 
-**One rule: any request must fit any model in the chain.** The smallest window is Llama's, so it
+**One rule: any first attempt must fit any model in the chain.** A retry adds the previous answer
+and its problems; when the fallback answered first, that retry may not fit, and the first answer is
+then kept if it is valid. The smallest window is Llama's, so it
 sets the size, measured with Llama's own tokenizer (`usage.prompt_tokens` on Workers AI):
 
 - the system prompt is 1,350 tokens, the rest of the instructions about 200;
