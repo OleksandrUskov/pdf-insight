@@ -60,7 +60,8 @@ function ContextCell({
 }) {
   const where: string[] = []
   if (source) where.push(`„${source}”`)
-  if (page) where.push(`str. ${String(page)}`)
+  // A no-break space: «str.» never ends a line with its number on the next one.
+  if (page) where.push(`str.\u00a0${String(page)}`)
   return (
     <td>
       {context}
