@@ -27,7 +27,7 @@ npm run build          # typecheck + production build into dist/
 | Path              | Holds                                                                          |
 | ----------------- | ------------------------------------------------------------------------------ |
 | `src/components/` | React components: rendering and user interaction only, no fetch, no parsing    |
-| `src/hooks/`      | `useDocumentAnalysis`: the one state machine from picked file to result        |
+| `src/hooks/`      | `useDocumentAnalysis`: from picked file to result; `useHistory`: saved results |
 | `src/lib/`        | Framework-free logic: PDF text extraction, Polish messages and formatting      |
 | `src/api/`        | The only code that talks to the backend; its address comes from `VITE_API_URL` |
 | `shared/`         | The Zod schema of the analysis result: the contract between app and worker     |
