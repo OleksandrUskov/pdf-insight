@@ -223,3 +223,22 @@ describe('textFingerprint', () => {
     expect(fingerprintOf('Umowa nr', ' 14')).not.toBe(fingerprintOf('Umowa n', 'r 14'))
   })
 })
+
+describe('history, a result too big for what is left of the quota', () => {
+  it('keeps what is saved instead of wiping it', () => {
+    const unlimited = new FakeStorage()
+    for (const name of ['a.pdf', 'b.pdf', 'c.pdf']) {
+      addToHistory(unlimited, analysisOf(name), `odcisk-${name}`)
+    }
+    const storage = new FakeStorage((unlimited.items.get(HISTORY_KEY) ?? '').length + 100)
+    for (const name of ['a.pdf', 'b.pdf', 'c.pdf']) {
+      addToHistory(storage, analysisOf(name), `odcisk-${name}`)
+    }
+    const huge = analysisOf('ogromny.pdf')
+    huge.summary = 'x'.repeat(50_000)
+
+    addToHistory(storage, huge, 'odcisk-ogromny')
+
+    expect(fileNames(storage)).toEqual(['c.pdf', 'b.pdf', 'a.pdf'])
+  })
+})
