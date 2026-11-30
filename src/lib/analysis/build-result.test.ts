@@ -153,6 +153,58 @@ describe('buildResult', () => {
     expect(annexed.meta).toMatchObject({ ocrPages: [3], pagesWithoutText: [] })
   })
 
+  it('keeps a date found in the text in a form the parser does not know, as the model read it', () => {
+    const withDeadline: ExtractedDocument = {
+      ...document,
+      pages: [
+        ...document.pages.slice(0, 2),
+        { pageNumber: 3, text: 'Prace zostaną zakończone do końca 2026 r.', source: 'text' },
+      ],
+    }
+    const withOddDate: AnalyzeResponse = {
+      ...response,
+      extraction: {
+        ...extraction,
+        dates: [
+          { source: 'do końca 2026 r.', page: 3, date: '2026-12-31', context: 'koniec prac' },
+          { source: 'do końca 2026 r.', page: 3, date: '2026-02-30', context: 'błędna data' },
+        ],
+      },
+    }
+
+    const result = buildResult(withOddDate, withDeadline)
+
+    expect(result.dates.map((item) => item.date)).toEqual(['2026-12-31'])
+    expect(result.meta?.dropped.filter((item) => item.field === 'dates')).toEqual([
+      { field: 'dates', value: 'do końca 2026 r.', reason: 'not a date' },
+    ])
+  })
+
+  it('drops a bad item on its own, never the whole result', () => {
+    const withBadItems: AnalyzeResponse = {
+      ...response,
+      extraction: {
+        ...extraction,
+        people: ['  ', ...extraction.people],
+        amounts: [
+          { source: '12 500,00 zł', page: 0, value: 12500, currency: 'PLN', context: 'opłata' },
+          { source: '41 PLN', page: 1, value: 41, currency: 'PLN', context: ' ' },
+        ],
+      },
+    }
+
+    const result = buildResult(withBadItems, document)
+
+    expect(result.amounts).toEqual([
+      { value: 12500, currency: 'PLN', context: 'opłata', source: '12 500,00 zł', page: null },
+    ])
+    expect(result.meta?.dropped).toContainEqual({
+      field: 'amounts',
+      value: '41 PLN',
+      reason: 'no description',
+    })
+  })
+
   it('refuses a result that breaks the brief’s schema', () => {
     const broken = { ...response, extraction: { ...extraction, language: 'polish' } }
 

@@ -56,3 +56,30 @@ Abonament (295
     expect([...moneyMentions(text)].some((key) => key.startsWith('100|'))).toBe(false)
   })
 })
+
+describe('English amounts', () => {
+  it.each([
+    ['$1,234.56', 1234.56, 'USD'],
+    ['USD 12,500', 12500, 'USD'],
+    ['1,234,567.89 USD', 1234567.89, 'USD'],
+    ['€2.5m', 2500000, 'EUR'],
+    ['$3bn', 3000000000, 'USD'],
+    ['1.2 million EUR', 1200000, 'EUR'],
+    ['GBP 40k', 40000, 'GBP'],
+  ])('reads %s as %d %s', (quote, value, currency) => {
+    expect(parseAmount(quote)).toEqual({ value, currency })
+  })
+
+  it('still reads Polish amounts, whose comma is the decimal point', () => {
+    expect(parseAmount('1.234,56 zł')).toEqual({ value: 1234.56, currency: 'PLN' })
+    expect(parseAmount('4,2 mln zł')).toEqual({ value: 4200000, currency: 'PLN' })
+    expect(parseAmount('12 300 zł/mies.')).toEqual({ value: 12300, currency: 'PLN' })
+  })
+
+  it('finds English amounts in prose with their multiplier', () => {
+    expect([...moneyMentions('A fee of €2.5m and $1,234.56.')]).toEqual([
+      '250000000|EUR',
+      '123456|USD',
+    ])
+  })
+})
