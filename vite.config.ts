@@ -20,12 +20,12 @@ export default defineConfig({
         },
       },
       {
-        // Plain logic shared with the Worker, and the Worker itself, run without one.
+        // Plain logic shared with the Worker, the Worker itself and the lint rules run without one.
         extends: true,
         test: {
           name: 'shared',
           environment: 'node',
-          include: ['shared/**/*.test.ts', 'worker/**/*.test.ts'],
+          include: ['shared/**/*.test.ts', 'worker/**/*.test.ts', 'lint/**/*.test.ts'],
         },
       },
     ],

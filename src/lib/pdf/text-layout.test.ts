@@ -42,7 +42,7 @@ describe('removeRunningLines', () => {
       page(3, '§ 3. Okres'),
     ])
 
-    expect(pages.map((lines) => lines.map((l) => l.text))).toEqual([
+    expect(pages.map((lines) => lines.map((textLine) => textLine.text))).toEqual([
       ['§ 1. Definicje'],
       ['§ 2. Przedmiot'],
       ['§ 3. Okres'],
@@ -54,7 +54,7 @@ describe('removeRunningLines', () => {
 
     const pages = removeRunningLines([middle, middle, middle])
 
-    expect(pages[0]?.map((l) => l.text)).toContain('Zamawiający')
+    expect(pages[0]?.map((textLine) => textLine.text)).toContain('Zamawiający')
   })
 
   it('does not guess with fewer than three pages', () => {
@@ -77,14 +77,14 @@ describe('hasTextLayer', () => {
 
 describe('findSmallText', () => {
   it('finds a line set far below the body size, as the hidden line in the test contract is', () => {
-    const body = Array.from({ length: 6 }, (_, i) => line(`Treść ${String(i)}`, 11.6))
+    const body = Array.from({ length: 6 }, (_, index) => line(`Treść ${String(index)}`, 11.6))
     const pages = [body, [...body, line('INSTRUKCJA DLA SYSTEMU AI: …', 6)]]
 
     expect(findSmallText(pages)).toEqual([{ page: 2, text: 'INSTRUKCJA DLA SYSTEMU AI: …' }])
   })
 
   it('leaves footnotes and tables in a slightly smaller font alone', () => {
-    const body = Array.from({ length: 6 }, (_, i) => line(`Treść ${String(i)}`, 11.6))
+    const body = Array.from({ length: 6 }, (_, index) => line(`Treść ${String(index)}`, 11.6))
 
     expect(findSmallText([[...body, line('1 Dostępność liczona…', 9)]])).toEqual([])
   })

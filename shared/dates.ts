@@ -83,7 +83,7 @@ export interface ParsedDate {
   precision: DatePrecision
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
+const pad = (value: number) => String(value).padStart(2, '0')
 
 function isoIfReal(year: number, month: number, day: number): string | null {
   const date = new Date(Date.UTC(year, month - 1, day))

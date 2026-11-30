@@ -105,7 +105,7 @@ describe('validateAnalysis', () => {
   it.each([2, 8])('rejects %i key points: the brief asks for 3 to 7', (count) => {
     const result = validateAnalysis(
       withChanges((copy) => {
-        copy.keyPoints = Array.from({ length: count }, (_, i) => `Punkt ${String(i + 1)}`)
+        copy.keyPoints = Array.from({ length: count }, (_, index) => `Punkt ${String(index + 1)}`)
       }),
     )
 

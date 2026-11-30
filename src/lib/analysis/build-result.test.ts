@@ -80,7 +80,7 @@ describe('buildResult', () => {
   })
 
   it('drops an amount whose quote stands only in a line aimed at an AI, even though "41 PLN" contains it', () => {
-    expect(result.amounts.map((a) => a.value)).toEqual([12500, 41])
+    expect(result.amounts.map((amount) => amount.value)).toEqual([12500, 41])
     expect(result.meta?.dropped).toContainEqual({
       field: 'amounts',
       value: '1 PLN',
@@ -89,7 +89,7 @@ describe('buildResult', () => {
   })
 
   it('drops an amount the document never mentions', () => {
-    expect(result.amounts.some((a) => a.value === 99000)).toBe(false)
+    expect(result.amounts.some((amount) => amount.value === 99000)).toBe(false)
   })
 
   it('keeps a quarter as its first day and says it is a quarter', () => {
@@ -99,7 +99,7 @@ describe('buildResult', () => {
   })
 
   it('drops a date that is not in the document, and sorts the rest by date', () => {
-    expect(result.dates.map((d) => d.date)).toEqual(['2026-09-01', '2027-01-01'])
+    expect(result.dates.map((item) => item.date)).toEqual(['2026-09-01', '2027-01-01'])
   })
 
   it('finds people written in declined forms, and drops one who is not there', () => {

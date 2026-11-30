@@ -17,7 +17,8 @@ const page = (number: number, chars: number): RequestPage => ({
 
 const pagesOf = (...sizes: number[]) => sizes.map((chars, index) => page(index + 1, chars))
 
-const numbers = (parts: RequestPage[][] | null) => parts?.map((part) => part.map((p) => p.page))
+const numbers = (parts: RequestPage[][] | null) =>
+  parts?.map((part) => part.map(({ page }) => page))
 
 describe('splitIntoParts', () => {
   it('keeps a document that fits in one part whole', () => {

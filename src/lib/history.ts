@@ -75,8 +75,9 @@ function writeHistory(storage: HistoryStorage, entries: HistoryEntry[]): History
   return clearHistory(storage)
 }
 
-const sameDocument = (a: Analysis, b: Analysis) =>
-  a.document.fileName === b.document.fileName && a.document.pages === b.document.pages
+const sameDocument = (first: Analysis, second: Analysis) =>
+  first.document.fileName === second.document.fileName &&
+  first.document.pages === second.document.pages
 
 /**
  * Puts a new analysis first. An older analysis of the same file is replaced, so analysing a

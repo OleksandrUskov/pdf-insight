@@ -6,6 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import { oneLetterNames } from './lint/one-letter-names.js'
 
 export default defineConfig([
   globalIgnores(['dist', 'coverage', 'worker/.wrangler']),
@@ -30,6 +31,8 @@ export default defineConfig([
       // The brief forbids both; make them errors, not warnings.
       'no-console': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
+      // A name says what it holds; see lint/one-letter-names.js for the one idiom allowed.
+      'no-restricted-syntax': ['error', ...oneLetterNames],
     },
   },
   {

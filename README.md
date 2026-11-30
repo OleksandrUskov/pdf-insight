@@ -200,7 +200,7 @@ Cloudflare account and `npx wrangler login`.
 ## Checks
 
 ```bash
-npm run lint           # ESLint, type-aware, with jsx-a11y rules
+npm run lint           # ESLint, type-aware, with jsx-a11y rules and no one-letter names
 npm run format:check   # Prettier
 npm run typecheck      # TypeScript strict, every project
 npm test               # Vitest
@@ -230,6 +230,7 @@ node e2e/live-check.ts <pdf> [url] [out-dir]   # end to end, on the live demo by
 .github/workflows/   ci.yml: checks on every pull request · deploy.yml: GitHub Pages
 docs/decisions/      architecture decision records
 e2e/                 live-check.ts: the whole flow on the live demo in Chromium, not run in CI
+lint/                one-letter-names.js: the ESLint rule that names say what they hold, and its test
 shared/              the contract between app and Worker: Zod schemas, money and date parsers,
                      detection of instructions aimed at the AI
 src/
