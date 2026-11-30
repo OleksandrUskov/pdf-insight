@@ -46,8 +46,8 @@ The browser draws each page without text the way a reader sees it, and Gemini re
 ## Consequences
 
 - On the live demo, page 11 is read in 3.8 s, and the result carries the annex: 13 100 PLN from
-  1 April 2027 and 135 users. The test contract takes 12–18 s from upload to result, OCR included,
-  across five live runs.
+  1 April 2027 and 135 users. The test contract took 12–18 s from upload to result, OCR included,
+  in eight of nine live runs, and 29.7 s in one.
 - When no Gemini model answers, scanned pages stay unread, and the warning names them; the text
   pages are still analysed.
 - Each scanned page is one request to `/api/ocr`, which has a budget of its own: 5 a minute per
