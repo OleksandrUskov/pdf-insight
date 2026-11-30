@@ -52,6 +52,11 @@ npm run build          # typecheck + production build into dist/
 6. **Every user-facing string is Polish**; the UI works from 360 px wide and with the keyboard alone
    (brief).
 7. **The user is told that the document text goes to an AI API** before it is sent (brief).
+8. **Names say what they hold.** No one-letter names; the only ones allowed are the two sides of a
+   sort comparator, `(a, b) => …`, a type parameter such as `<T>`, and `_` for a parameter that is
+   not used. No abbreviation a reader has to decode; a short real word (`run`, `key`, `day`) or a
+   standard one (`url`, `pdf`, `ip`) is fine. ESLint refuses one-letter names
+   (`lint/one-letter-names.js`); the rest is for review.
 
 ## How work is done here
 
