@@ -77,26 +77,64 @@ function edgeLines(page: readonly TextLine[]): TextLine[] {
   return [...page.slice(0, PAGE_EDGE_LINES), ...page.slice(-PAGE_EDGE_LINES)]
 }
 
+/** One page's copy of a line that repeats at the page edges, by its numbers. */
+interface EdgeCopy {
+  pageNumber: number
+  numbers: readonly string[]
+}
+
+/**
+ * Do the copies of a repeated line differ in nothing but the page's own number? "Strona 4 z 12"
+ * and "Strona 5 z 12" do: that is one running footer. "Budżet etapu 4 wynosi 6000,00 zł" and
+ * "Budżet etapu 5 wynosi 7500,00 zł" do not: their other numbers change too, so each is content.
+ */
+function differsOnlyInPageNumber(copies: readonly EdgeCopy[]): boolean {
+  const [first] = copies
+  if (!first) return false
+  const varying = first.numbers
+    .map((_, position) => position)
+    .filter((position) => copies.some((copy) => copy.numbers[position] !== first.numbers[position]))
+  const [position] = varying
+  if (position === undefined) return true
+  return (
+    varying.length === 1 &&
+    copies.every((copy) => Number(copy.numbers[position]) === copy.pageNumber)
+  )
+}
+
 /**
  * Drops running headers and footers: lines near the top or bottom of a page that repeat on most
- * pages. They carry no information and cost tokens on every page.
+ * pages, the same apart from the page's own number. They carry no information and cost tokens on
+ * every page. A line whose other numbers change from page to page (each page's budget, each
+ * invoice's number and dates) is content, and the model must see it.
  */
 export function removeRunningLines(pages: readonly (readonly TextLine[])[]): TextLine[][] {
   if (pages.length < 3) return pages.map((page) => [...page])
 
-  const pagesWithKey = new Map<string, number>()
-  for (const page of pages) {
-    for (const key of new Set(edgeLines(page).map(runningLineKey))) {
-      pagesWithKey.set(key, (pagesWithKey.get(key) ?? 0) + 1)
+  const copiesByKey = new Map<string, EdgeCopy[]>()
+  pages.forEach((page, index) => {
+    const firstOnPage = new Map<string, TextLine>()
+    for (const line of edgeLines(page)) {
+      const key = runningLineKey(line)
+      if (!firstOnPage.has(key)) firstOnPage.set(key, line)
     }
-  }
+    for (const [key, line] of firstOnPage) {
+      const copies = copiesByKey.get(key) ?? []
+      copies.push({ pageNumber: index + 1, numbers: line.text.match(/\d+/g) ?? [] })
+      copiesByKey.set(key, copies)
+    }
+  })
 
   const minPages = Math.ceil(pages.length * RUNNING_LINE_SHARE)
-  const isRunning = (line: TextLine) => (pagesWithKey.get(runningLineKey(line)) ?? 0) >= minPages
+  const runningKeys = new Set(
+    [...copiesByKey]
+      .filter(([, copies]) => copies.length >= minPages && differsOnlyInPageNumber(copies))
+      .map(([key]) => key),
+  )
 
   return pages.map((page) => {
     const edges = new Set(edgeLines(page))
-    return page.filter((line) => !(edges.has(line) && isRunning(line)))
+    return page.filter((line) => !(edges.has(line) && runningKeys.has(runningLineKey(line))))
   })
 }
 

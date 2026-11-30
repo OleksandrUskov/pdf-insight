@@ -79,6 +79,64 @@ describe('removeRunningLines', () => {
 
     expect(pages[0]).toHaveLength(3)
   })
+
+  it('keeps a line at every page edge whose other numbers change: each page says something else', () => {
+    const stagePage = (number: number, words: string) => [
+      line(`Rozdział ${String(number)}`),
+      line(`Budżet etapu ${String(number)} wynosi ${String(number * 1500)},00 zł netto.`),
+      line(`Opis etapu ${words}`),
+      line(`Strona ${String(number)} z 4`),
+    ]
+
+    const pages = removeRunningLines([
+      stagePage(1, 'pierwszego'),
+      stagePage(2, 'drugiego'),
+      stagePage(3, 'trzeciego'),
+      stagePage(4, 'czwartego'),
+    ])
+
+    expect(pages[1]?.map((textLine) => textLine.text)).toEqual([
+      'Budżet etapu 2 wynosi 3000,00 zł netto.',
+      'Opis etapu drugiego',
+    ])
+  })
+
+  it('keeps the number and the dates of each invoice in a PDF of several invoices', () => {
+    const invoice = (number: string, day: string, words: string) => [
+      line(`Faktura VAT nr FV/2026/11/${number}`),
+      line(`Data wystawienia: ${day}.11.2026 · Miejsce wystawienia: Gdynia`),
+      line(`Usługa ${words}`),
+      line('Strona 1 z 1'),
+    ]
+
+    const pages = removeRunningLines([
+      invoice('012', '03', 'wdrożeniowa'),
+      invoice('013', '10', 'szkoleniowa'),
+      invoice('014', '17', 'serwisowa'),
+    ])
+
+    expect(pages[1]?.map((textLine) => textLine.text)).toEqual([
+      'Faktura VAT nr FV/2026/11/013',
+      'Data wystawienia: 10.11.2026 · Miejsce wystawienia: Gdynia',
+      'Usługa szkoleniowa',
+    ])
+  })
+
+  it('keeps a footer whose number is not the page number, as after an unnumbered cover', () => {
+    const numbered = (number: number, body: string) => [
+      line(body),
+      line(`Strona ${String(number - 1)}`),
+    ]
+
+    const pages = removeRunningLines([
+      [line('Okładka')],
+      numbered(2, 'Wstęp'),
+      numbered(3, 'Rozwinięcie'),
+      numbered(4, 'Zakończenie'),
+    ])
+
+    expect(pages[1]?.map((textLine) => textLine.text)).toEqual(['Wstęp', 'Strona 1'])
+  })
 })
 
 describe('hasTextLayer', () => {
