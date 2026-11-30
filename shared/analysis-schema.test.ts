@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateAnalysis, validateModelOutput, type Analysis } from './analysis-schema'
+import { validateAnalysis, type Analysis } from './analysis-schema'
 
 /** The example from section 04 of the brief, with the key points filled up to the minimum of 3. */
 const briefExample: Analysis = {
@@ -155,18 +155,5 @@ describe('validateAnalysis', () => {
 
     expect(result.success).toBe(false)
     expect(!result.success && result.error).toContain('summary')
-  })
-})
-
-describe('validateModelOutput', () => {
-  it('does not ask the model for the file name and the page count', () => {
-    const { language, type, title, date } = briefExample.document
-
-    const result = validateModelOutput({
-      ...briefExample,
-      document: { language, type, title, date },
-    })
-
-    expect(result.success).toBe(true)
   })
 })

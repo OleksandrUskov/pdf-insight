@@ -1,0 +1,68 @@
+import type { ApiProblem } from '../api/analyze-document'
+
+export type AnalysisProblem = ApiProblem | 'RESULT_INVALID' | 'DOCUMENT_TOO_LONG'
+
+interface ProblemMessage {
+  message: string
+  /** Whether trying the same document again can help. */
+  canRetry: boolean
+}
+
+/** Every failure of the analysis step, in Polish, with whether a retry makes sense. */
+export function analysisProblemMessage(problem: AnalysisProblem): ProblemMessage {
+  switch (problem) {
+    case 'NETWORK':
+      return {
+        message:
+          'Nie udało się połączyć z serwerem analizy. Sprawdź połączenie z internetem i spróbuj ponownie.',
+        canRetry: true,
+      }
+    case 'TIMEOUT':
+    case 'AI_TIMEOUT':
+      return { message: 'Analiza trwała zbyt długo. Spróbuj ponownie za chwilę.', canRetry: true }
+    case 'RATE_LIMITED':
+      return {
+        message: 'Wykonano zbyt wiele analiz w krótkim czasie. Spróbuj ponownie za minutę.',
+        canRetry: true,
+      }
+    case 'BUSY':
+      return {
+        message: 'Serwer analizy jest teraz zajęty. Spróbuj ponownie za minutę.',
+        canRetry: true,
+      }
+    case 'AI_UNAVAILABLE':
+      return {
+        message: 'Usługa sztucznej inteligencji jest chwilowo niedostępna. Spróbuj ponownie.',
+        canRetry: true,
+      }
+    case 'AI_INVALID_RESPONSE':
+    case 'RESULT_INVALID':
+    case 'INVALID_RESPONSE':
+      return {
+        message: 'Model AI zwrócił dane, które nie przeszły weryfikacji. Spróbuj ponownie.',
+        canRetry: true,
+      }
+    case 'PAYLOAD_TOO_LARGE':
+    case 'DOCUMENT_TOO_LONG':
+      return {
+        message: 'Ten dokument jest zbyt długi do analizy (limit to 150 000 znaków tekstu).',
+        canRetry: false,
+      }
+    case 'NO_API_URL':
+      return {
+        message: 'Aplikacja nie ma skonfigurowanego adresu serwera analizy.',
+        canRetry: false,
+      }
+    case 'ORIGIN_NOT_ALLOWED':
+      return { message: 'Ta strona nie ma dostępu do serwera analizy.', canRetry: false }
+    case 'BAD_REQUEST':
+    case 'NOT_FOUND':
+    case 'METHOD_NOT_ALLOWED':
+    case 'UNSUPPORTED_MEDIA_TYPE':
+    case 'INTERNAL':
+      return {
+        message: 'Wystąpił nieoczekiwany błąd serwera analizy. Spróbuj ponownie.',
+        canRetry: true,
+      }
+  }
+}

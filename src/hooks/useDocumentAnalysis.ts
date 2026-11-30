@@ -1,8 +1,24 @@
 import { useCallback, useRef, useState } from 'react'
+import { MAX_DOCUMENT_CHARS, type AnalyzeRequest, type Simulation } from '../../shared/api'
+import type { Analysis } from '../../shared/analysis-schema'
+import { ApiError, requestAnalysis, type ClientFault } from '../api/analyze-document'
+import { buildResult } from '../lib/analysis/build-result'
+import { analysisProblemMessage, type AnalysisProblem } from '../lib/analysis-messages'
 import { readProblemMessage, type ReadProblem } from '../lib/messages'
 import { checkFile } from '../lib/pdf/check-file'
 import type { ExtractedDocument } from '../lib/pdf/extract-text'
 import { ExtractionError } from '../lib/pdf/extraction-error'
+
+export type AnalysisState =
+  | { step: 'idle' }
+  | { step: 'reading'; fileName: string; pagesRead: number; pageCount: number | null }
+  | { step: 'analyzing'; document: ExtractedDocument }
+  | { step: 'done'; document: ExtractedDocument; result: Analysis }
+  /** `document` is kept when reading worked and only the analysis failed, so it can be retried. */
+  | { step: 'error'; message: string; document: ExtractedDocument | null; canRetry: boolean }
+
+/** A fault the diagnostics panel injects: on the server (Simulation) or in the browser (ClientFault). */
+export type Fault = Simulation | ClientFault
 
 /** pdf.js is about half a megabyte: it is fetched when the first file is picked, not on page load. */
 async function loadExtractor() {
@@ -10,15 +26,33 @@ async function loadExtractor() {
   return extractText
 }
 
-export type AnalysisState =
-  | { step: 'idle' }
-  | { step: 'reading'; fileName: string; pagesRead: number; pageCount: number | null }
-  | { step: 'read'; document: ExtractedDocument }
-  | { step: 'error'; message: string }
-
-function errorState(problem: ReadProblem, file?: File): AnalysisState {
-  return { step: 'error', message: readProblemMessage(problem, file) }
+function readError(problem: ReadProblem, file?: File): AnalysisState {
+  return {
+    step: 'error',
+    message: readProblemMessage(problem, file),
+    document: null,
+    canRetry: false,
+  }
 }
+
+function analysisError(problem: AnalysisProblem, document: ExtractedDocument): AnalysisState {
+  return { step: 'error', document, ...analysisProblemMessage(problem) }
+}
+
+function toRequest(document: ExtractedDocument, simulate?: Simulation): AnalyzeRequest {
+  return {
+    pageCount: document.pageCount,
+    pages: document.pages.map((page) => ({
+      page: page.pageNumber,
+      text: page.hasTextLayer ? page.text : '',
+      source: page.hasTextLayer ? 'text' : 'none',
+    })),
+    ...(simulate ? { simulate } : {}),
+  }
+}
+
+const isClientFault = (fault: Fault): fault is ClientFault =>
+  fault === 'network-error' || fault === 'timeout'
 
 /** The whole path from a picked file to its result, as one state the UI renders. */
 export function useDocumentAnalysis() {
@@ -26,48 +60,84 @@ export function useDocumentAnalysis() {
   // Each file starts a new run; a run that a newer file replaced must not overwrite its state.
   const currentRun = useRef(0)
 
-  const analyzeFile = useCallback(async (file: File) => {
-    const run = ++currentRun.current
+  const analyze = useCallback(async (document: ExtractedDocument, run: number, fault?: Fault) => {
     const isCurrent = () => run === currentRun.current
-
-    setState({ step: 'reading', fileName: file.name, pagesRead: 0, pageCount: null })
-
-    const problem = await checkFile(file)
-    if (!isCurrent()) return
-    if (problem) {
-      setState(errorState(problem, file))
+    const characters = document.pages.reduce((sum, page) => sum + page.text.length, 0)
+    if (characters > MAX_DOCUMENT_CHARS) {
+      setState(analysisError('DOCUMENT_TOO_LONG', document))
       return
     }
 
-    let extractText: Awaited<ReturnType<typeof loadExtractor>>
+    setState({ step: 'analyzing', document })
     try {
-      extractText = await loadExtractor()
-    } catch {
-      if (isCurrent()) setState(errorState('reader-unavailable'))
-      return
-    }
-
-    try {
-      const document = await extractText(file, (pagesRead, pageCount) => {
-        if (isCurrent()) setState({ step: 'reading', fileName: file.name, pagesRead, pageCount })
-      })
+      const serverFault = fault && !isClientFault(fault) ? fault : undefined
+      const clientFault = fault && isClientFault(fault) ? fault : undefined
+      const response = await requestAnalysis(toRequest(document, serverFault), clientFault)
+      if (!isCurrent()) return
+      setState({ step: 'done', document, result: buildResult(response, document) })
+    } catch (error) {
       if (!isCurrent()) return
       setState(
-        document.pages.some((page) => page.hasTextLayer)
-          ? { step: 'read', document }
-          : errorState('no-text'),
+        analysisError(error instanceof ApiError ? error.problem : 'RESULT_INVALID', document),
       )
-    } catch (error) {
-      if (isCurrent()) {
-        setState(errorState(error instanceof ExtractionError ? error.problem : 'unreadable'))
-      }
     }
   }, [])
+
+  const analyzeFile = useCallback(
+    async (file: File, fault?: Fault) => {
+      const run = ++currentRun.current
+      const isCurrent = () => run === currentRun.current
+
+      setState({ step: 'reading', fileName: file.name, pagesRead: 0, pageCount: null })
+      const problem = await checkFile(file)
+      if (!isCurrent()) return
+      if (problem) {
+        setState(readError(problem, file))
+        return
+      }
+
+      let extractText: Awaited<ReturnType<typeof loadExtractor>>
+      try {
+        extractText = await loadExtractor()
+      } catch {
+        if (isCurrent()) setState(readError('reader-unavailable'))
+        return
+      }
+
+      let document: ExtractedDocument
+      try {
+        document = await extractText(file, (pagesRead, pageCount) => {
+          if (isCurrent()) setState({ step: 'reading', fileName: file.name, pagesRead, pageCount })
+        })
+      } catch (error) {
+        if (isCurrent()) {
+          setState(readError(error instanceof ExtractionError ? error.problem : 'unreadable'))
+        }
+        return
+      }
+      if (!isCurrent()) return
+      if (!document.pages.some((page) => page.hasTextLayer)) {
+        setState(readError('no-text'))
+        return
+      }
+      await analyze(document, run, fault)
+    },
+    [analyze],
+  )
+
+  /** Runs the analysis again on the document already read, without reading the PDF again. */
+  const retry = useCallback(
+    (fault?: Fault) => {
+      if (state.step !== 'error' || !state.document) return
+      void analyze(state.document, ++currentRun.current, fault)
+    },
+    [analyze, state],
+  )
 
   const reportTooManyFiles = useCallback(() => {
     currentRun.current++
-    setState(errorState('too-many-files'))
+    setState(readError('too-many-files'))
   }, [])
 
-  return { state, analyzeFile, reportTooManyFiles }
+  return { state, analyzeFile, retry, reportTooManyFiles }
 }

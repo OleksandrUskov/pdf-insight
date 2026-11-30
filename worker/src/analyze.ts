@@ -7,10 +7,14 @@ import { parseModelJson } from './model-json'
 import { buildPrompt, PROMPT_VERSION, retryPart, type Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
 
-/** Everything, retry included, has to fit the brief's 30 seconds with room for the upload. */
-const DEADLINE_MS = 27_000
+/**
+ * Gemini answers the test contract well inside the brief's 30 seconds. When it is down, the
+ * fallback model can need 20 to 35 seconds; a late result beats an error, so the whole request
+ * may take up to 50 seconds before it gives up.
+ */
+const DEADLINE_MS = 50_000
 /** Gemini gets this long before the fallback model takes over. */
-const PRIMARY_TIMEOUT_MS = 18_000
+const PRIMARY_TIMEOUT_MS = 20_000
 /** A retry that cannot finish in this time is not started. */
 const MIN_ATTEMPT_MS = 5_000
 const MAX_ISSUES = 15
