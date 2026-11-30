@@ -230,6 +230,18 @@ describe('combineParts', () => {
     expect(withFallback.meta.provider).toBe('workers-ai')
     expect(withFallback.meta.model).toBe('gemini-test, llama-test')
   })
+
+  it('says why the fallback model answered a part', () => {
+    const withFallback = combineParts(
+      [
+        parts[0] ?? answer({}),
+        answer({}, { provider: 'workers-ai', model: 'llama-test', fallbackReason: 'quota' }),
+      ],
+      merge,
+    )
+
+    expect(withFallback.meta.fallbackReason).toBe('quota')
+  })
 })
 
 describe('mainLanguage', () => {
