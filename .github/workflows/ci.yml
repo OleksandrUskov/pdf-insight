@@ -56,14 +56,53 @@ jobs:
   secrets:
     name: Secret scan (full history)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # The linux_x64 line of gitleaks_8.30.1_checksums.txt in the release.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      # Every commit of every branch. `git log -p` shows no diff for a merge commit unless asked,
+      # so a key added while resolving a conflict would pass; first-parent shows what each merge
+      # brought in.
+      GITLEAKS_LOG_OPTS: --all --full-history --diff-merges=first-parent
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: false
+      - name: Install gitleaks and check its checksum
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --remote-name \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" gitleaks
+      # A scan that finds nothing proves nothing on its own: first make it find a key that only a
+      # merge commit added, in a throwaway repository outside this one.
+      - name: Prove the scan finds a key added in a merge commit
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init --quiet --initial-branch=main planted-key
+          cd planted-key
+          git config user.name CI
+          git config user.email ci@example.invalid
+          git commit --quiet --allow-empty --message start
+          git switch --quiet --create topic
+          echo topic > topic.txt
+          git add topic.txt
+          git commit --quiet --message topic
+          git switch --quiet main
+          git merge --quiet --no-ff --no-commit topic
+          # Assembled at run time, so no file in this repository holds a string shaped like a key.
+          random="$(openssl rand -base64 60 | tr -dc 'A-Za-z0-9')"
+          echo "GEMINI_API_KEY=AI""za${random:0:35}" > settings.txt
+          git add settings.txt
+          git commit --quiet --message "merge topic"
+          status=0
+          ../gitleaks git --redact --no-banner --exit-code 2 --log-opts="$GITLEAKS_LOG_OPTS" . || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::gitleaks did not find the key added in the merge commit (exit code $status)"
+            exit 1
+          fi
+      - name: Scan this repository
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --log-opts="$GITLEAKS_LOG_OPTS" .
