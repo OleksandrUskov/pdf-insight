@@ -48,6 +48,7 @@ Translated from Russian; trimmed, not reworded.
 | Installed ESLint 9 to keep `eslint-plugin-jsx-a11y`, whose peer range stops at ESLint 9             | `npm install` printed that ESLint 9 is no longer supported; the plugin has not had a release since 2024                    | ESLint 10 with `eslint-plugin-jsx-a11y-x`, the maintained es-tooling fork (`8274fb0`)                |
 | Chose jsdom for component tests                                                                     | npm warned that jsdom 30+ requires Node 24.15 or newer                                                                     | happy-dom, which runs on any Node from 20 (`906ad3b`)                                                |
 | Wrote `z.number().finite()` out of Zod 3 habit                                                      | Type-aware ESLint (`@typescript-eslint/no-deprecated`): in Zod 4 it is a deprecated no-op, numbers reject Infinity already | Removed, and confirmed that Zod 4 rejects `Infinity` and `NaN` on its own                            |
+| Released the parsed PDF with `pdf.destroy()`, the API of older pdf.js versions                      | Ran the extraction code on the provided test contract before writing the app around it: pdf.js 6 threw `not a function`    | The document is released through its loading task; recorded in `CLAUDE.md`                           |
 
 ## How AI output is verified here
 

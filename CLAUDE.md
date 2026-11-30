@@ -27,7 +27,8 @@ npm run build          # typecheck + production build into dist/
 | Path              | Holds                                                                          |
 | ----------------- | ------------------------------------------------------------------------------ |
 | `src/components/` | React components: rendering and user interaction only, no fetch, no parsing    |
-| `src/lib/`        | Framework-free logic: PDF text extraction, history storage, file download      |
+| `src/hooks/`      | `useDocumentAnalysis`: the one state machine from picked file to result        |
+| `src/lib/`        | Framework-free logic: PDF text extraction, Polish messages and formatting      |
 | `src/api/`        | The only code that talks to the backend; its address comes from `VITE_API_URL` |
 | `shared/`         | The Zod schema of the analysis result: the contract between app and worker     |
 | `worker/`         | Cloudflare Worker: holds the LLM key, CORS, rate limit, prompt, validation     |
@@ -76,3 +77,10 @@ npm run build          # typecheck + production build into dist/
 - Zod is version 4: `z.number().finite()` is a deprecated no-op (numbers reject Infinity and NaN
   already), dates use `z.iso.date()`, errors are formatted with `z.prettifyError()`.
 - `fileName` and `pages` are never asked of the model; the app knows them and the Worker adds them.
+- pdf.js 6: the worker is imported with `?url` from the installed package (never a CDN copy, whose
+  version would not match), and a document is released through its loading task
+  (`loadingTask.destroy()`); the document proxy has no `destroy()`.
+- Page text keeps the order the PDF stores it in. Re-sorting runs by position is what interleaves
+  the two columns of a page; measured on the test contract, the stored order is already right.
+- Lines far smaller than the body text are reported to the user: the test contract hides an
+  instruction to the AI in 6 pt text on page 4, while its body text is about 11.6 pt.
