@@ -33,11 +33,19 @@ export function keepNumbersTogether(text: string): string {
     .replace(/(\d) (?=(?:zł|PLN|EUR|USD|GBP|CHF|€|\$)(?!\p{L}))/gu, '$1\u00a0')
 }
 
+/**
+ * Polish formatting leaves four-digit amounts ungrouped ("9225,00 zł"), which reads badly in a
+ * column next to "184 500,00 zł"; every amount is grouped here.
+ */
 export function formatMoney(value: number, currency: string): string {
   try {
-    return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)
+    return new Intl.NumberFormat('pl-PL', {
+      style: 'currency',
+      currency,
+      useGrouping: 'always',
+    }).format(value)
   } catch {
-    return `${new Intl.NumberFormat('pl-PL').format(value)} ${currency}`
+    return `${new Intl.NumberFormat('pl-PL', { useGrouping: 'always' }).format(value)} ${currency}`
   }
 }
 

@@ -225,6 +225,6 @@ describe('ResultView', () => {
       />,
     )
 
-    expect(screen.getByText(/8600,00\s€/)).toBeInTheDocument()
+    expect(screen.getByText(/8\s600,00\s€/)).toBeInTheDocument()
   })
 })

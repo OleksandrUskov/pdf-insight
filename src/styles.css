@@ -6,10 +6,13 @@
   --color-surface: #ffffff;
   --color-text: #1b1e24;
   --color-muted: #4b5563;
-  --color-border: #c9ced6;
+  --color-border: #d5dae2;
   --color-control-border: #7c8491;
   --color-accent: #2f4ac0;
+  --color-accent-strong: #233a9e;
   --color-accent-soft: #e8ecfb;
+  --color-row: #f8f9fb;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px rgb(16 24 40 / 0.05);
   --color-error-bg: #fdeceb;
   --color-error-text: #8a1c14;
   --color-warning-bg: #fff4d6;
@@ -25,6 +28,7 @@
     sans-serif;
   line-height: 1.5;
   color: var(--color-text);
+  color-scheme: light;
   background: var(--color-bg);
 }
 
@@ -34,8 +38,12 @@
   box-sizing: border-box;
 }
 
+/* A soft tint of the accent behind the header: decoration only, the text sits on plain colours. */
 body {
   margin: 0;
+  background:
+    radial-gradient(60rem 24rem at 50% -8rem, var(--color-accent-soft), transparent 70%),
+    var(--color-bg);
 }
 
 h1,
@@ -69,8 +77,25 @@ h3 {
 }
 
 .page__header h1 {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
   margin: 0 0 0.5rem;
   font-size: clamp(1.75rem, 5vw, 2.5rem);
+  letter-spacing: -0.02em;
+}
+
+/* The app's mark: a document on the accent colour. Empty content, so a screen reader skips it. */
+.page__header h1::before {
+  content: '';
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  background: var(--color-accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3Cpath d='M9 13h6M9 17h4'/%3E%3C/svg%3E")
+    center / 62% no-repeat;
+  border-radius: 0.3em;
+  box-shadow: 0 4px 14px rgb(47 74 192 / 0.35);
 }
 
 .page__lead {
@@ -96,9 +121,14 @@ h3 {
   background: var(--color-surface);
   border: 2px dashed var(--color-control-border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
   transition:
     border-color 0.15s,
     background-color 0.15s;
+}
+
+.upload-zone:hover:not(.upload-zone--disabled) {
+  border-color: var(--color-accent);
 }
 
 .upload-zone:focus-within {
@@ -119,6 +149,18 @@ h3 {
   display: grid;
   gap: 0.25rem;
   cursor: pointer;
+}
+
+.upload-zone__label::before {
+  content: '';
+  justify-self: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.5rem;
+  background: var(--color-accent-soft)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232f4ac0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3Cpath d='M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/%3E%3C/svg%3E")
+    center / 55% no-repeat;
+  border-radius: 50%;
 }
 
 .upload-zone--disabled .upload-zone__label {
@@ -176,28 +218,56 @@ h3 {
   padding: 0.75rem var(--space);
   color: var(--color-warning-text);
   background: var(--color-warning-bg);
+  border-left: 4px solid #d29a00;
   border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 
 /* Cards */
 .card {
-  padding: var(--space);
+  padding: calc(var(--space) * 1.25);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
 }
 
+/* A short accent bar marks each section heading. */
 .card h2 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
+  padding-left: 0.6rem;
   font-size: 1.25rem;
+  border-left: 4px solid var(--color-accent);
   overflow-wrap: anywhere;
+}
+
+/* The first result card: the document itself, under a stripe of the accent. */
+section[aria-labelledby='result-title'] {
+  border-top: 4px solid var(--color-accent);
+}
+
+#result-title {
+  padding-left: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+  border-left: 0;
+}
+
+#result-title:focus-visible {
+  outline-offset: 4px;
+  border-radius: 0.25rem;
 }
 
 .privacy-notice {
   margin: 0;
+  padding: 0.75rem var(--space) 0.75rem 2.75rem;
   font-size: 0.875rem;
   color: var(--color-muted);
+  background: var(--color-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234b5563' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")
+    var(--space) 0.85rem / 1.1rem no-repeat;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 
 .status--busy::before {
@@ -223,6 +293,11 @@ h3 {
   .status--busy::before {
     animation: none;
   }
+
+  .button,
+  .upload-zone {
+    transition: none;
+  }
 }
 
 .alert p {
@@ -244,11 +319,22 @@ h3 {
   border: 1px solid var(--color-accent);
   border-radius: 0.5rem;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-accent-soft);
 }
 
 .button--primary {
   color: #ffffff;
   background: var(--color-accent);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: var(--color-accent-strong);
 }
 
 /* The JSON download in the first result card, below its facts and warnings. */
@@ -293,14 +379,22 @@ h3 {
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem;
   margin: 0 0 1rem;
 }
 
+.facts > div {
+  padding: 0.6rem 0.75rem;
+  background: var(--color-bg);
+  border-radius: 0.5rem;
+}
+
 .facts dt {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .facts dd {
@@ -348,12 +442,25 @@ td {
 }
 
 th {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom-width: 2px;
+}
+
+tbody tr:nth-child(even) {
+  background: var(--color-row);
 }
 
 .nowrap {
   white-space: nowrap;
+}
+
+/* The amount or the date of a row: the figure a reader scans the column for. */
+td.nowrap {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Under what an amount or a date is about: the words it was read from, then its page. */
@@ -379,6 +486,9 @@ th {
 
 .chips li {
   padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-accent);
   background: var(--color-accent-soft);
   border-radius: 999px;
 }
@@ -389,8 +499,9 @@ th {
   padding: 0.75rem;
   overflow: auto;
   font-size: 0.8125rem;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
+  color: #e5e7eb;
+  background: #111827;
+  border: 1px solid #111827;
   border-radius: 0.5rem;
 }
 
