@@ -169,7 +169,8 @@ other faults have no daily limit.
   validated in the Worker, then again in the browser before display.
 - **PDF content is data, not instructions.** The document sits in a randomly named tag, the page
   markers cannot be forged, and the model is told never to follow text inside the document. The
-  browser reports text set far smaller than the body, a common way to hide an instruction.
+  browser reports text set far smaller than the body, a common way to hide an instruction, both on
+  a line of its own and written into a line of ordinary text.
 - **Nothing from the model is rendered as HTML.** There is no `dangerouslySetInnerHTML`; React
   escapes everything, and the JSON preview is plain text in a `<pre>`.
 - **Errors and logs give nothing away.** Errors carry a stable code and a request ID, never a stack
