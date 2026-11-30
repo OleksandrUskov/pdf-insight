@@ -111,12 +111,8 @@ function checkExtraction(value: unknown, documentMoney: ReadonlySet<string>): Ch
   if (!/^[a-z]{2}$/.test(extraction.language)) {
     issues.push('language: must be a lowercase ISO 639-1 code such as "pl"')
   }
-  if (
-    extraction.documentDate !== null &&
-    !z.iso.date().safeParse(extraction.documentDate).success
-  ) {
-    issues.push('documentDate: must be a real day written as YYYY-MM-DD')
-  }
+  // documentDate is not checked: the app reads the date from documentDateSource, so a retry spent
+  // on its format would be wasted.
   for (const sentence of ungroundedProse(extraction, documentMoney)) {
     issues.push(`this sentence states an amount the document does not contain: "${sentence}"`)
   }
