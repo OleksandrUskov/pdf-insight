@@ -1,7 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
 import { readProblemMessage, type ReadProblem } from '../lib/messages'
 import { checkFile } from '../lib/pdf/check-file'
-import { ExtractionError, extractText, type ExtractedDocument } from '../lib/pdf/extract-text'
+import type { ExtractedDocument } from '../lib/pdf/extract-text'
+import { ExtractionError } from '../lib/pdf/extraction-error'
+
+/** pdf.js is about half a megabyte: it is fetched when the first file is picked, not on page load. */
+async function loadExtractor() {
+  const { extractText } = await import('../lib/pdf/extract-text')
+  return extractText
+}
 
 export type AnalysisState =
   | { step: 'idle' }
@@ -29,6 +36,14 @@ export function useDocumentAnalysis() {
     if (!isCurrent()) return
     if (problem) {
       setState(errorState(problem, file))
+      return
+    }
+
+    let extractText: Awaited<ReturnType<typeof loadExtractor>>
+    try {
+      extractText = await loadExtractor()
+    } catch {
+      if (isCurrent()) setState(errorState('reader-unavailable'))
       return
     }
 

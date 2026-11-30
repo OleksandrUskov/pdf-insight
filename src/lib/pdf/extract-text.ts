@@ -1,6 +1,7 @@
 import { getDocument, GlobalWorkerOptions, PasswordException } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { TextItem, TextMarkedContent } from 'pdfjs-dist/types/src/display/api'
+import { ExtractionError } from './extraction-error'
 import {
   findSmallText,
   hasTextLayer,
@@ -26,18 +27,6 @@ export interface ExtractedDocument {
   pages: ExtractedPage[]
   /** Text set far smaller than the body: invisible to a reader, visible to the AI. */
   smallText: SmallTextLine[]
-}
-
-export type ExtractionProblem = 'password-protected' | 'unreadable'
-
-export class ExtractionError extends Error {
-  readonly problem: ExtractionProblem
-
-  constructor(problem: ExtractionProblem, cause: unknown) {
-    super(`PDF extraction failed: ${problem}`, { cause })
-    this.name = 'ExtractionError'
-    this.problem = problem
-  }
 }
 
 function isTextItem(item: TextItem | TextMarkedContent): item is TextItem {
