@@ -249,6 +249,10 @@ describe('personFound', () => {
   it('does not mistake one surname for a similar one', () => {
     expect(personFound('Jan Kowalski', ['jan', 'kowalczyk'])).toBe(false)
   })
+
+  it('finds a woman whose surname the text declines: «Ewy Szymańskiej» is Ewa Szymańska', () => {
+    expect(personFound('Ewa Szymańska', ['wystawila', 'ewy', 'szymanskiej'])).toBe(true)
+  })
 })
 
 describe('buildResult, a value the model quoted in words of its own', () => {
@@ -532,5 +536,79 @@ Razem netto 55 350,00 23% 12 730,50`,
       '50 000,00 zł',
       '200 000,00 zł',
     ])
+  })
+})
+
+describe('buildResult, dates and prose the final review found', () => {
+  const read: ExtractedDocument = {
+    fileName: 'dokument.pdf',
+    pageCount: 1,
+    pages: [
+      {
+        pageNumber: 1,
+        text: `INVOICE #1042 Invoice Date: 03/12/2026 Due Date: 04/11/2026
+Start etapu E2: 04.05.2026. Okres: od 1 kwietnia 2027 r. do 31 marca 2028 r.
+Faktura zaliczkowa: Razem 55 350,00 23% 12 730,50 68 080,50. Do zapłaty: 68 080,50 zł.`,
+        source: 'text',
+      },
+    ],
+    smallText: [],
+  }
+  const build = (changes: Partial<Extraction>) =>
+    buildResult(
+      {
+        ...response,
+        extraction: {
+          ...extraction,
+          keyPoints: ['Punkt pierwszy', 'Punkt drugi', 'Punkt trzeci'],
+          ...changes,
+        },
+      },
+      read,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+  const date = (source: string, iso: string) => ({
+    source,
+    page: 1,
+    date: iso,
+    context: `data ${source}`,
+  })
+
+  it('reads an American numeric date the same way in the header and in the list', () => {
+    const built = build({
+      language: 'en',
+      documentDate: '2026-03-12',
+      documentDateSource: '03/12/2026',
+      dates: [date('03/12/2026', '2026-03-12')],
+    })
+
+    expect(built.document.date).toBe('2026-03-12')
+    expect(built.dates.map((item) => item.date)).toEqual(['2026-03-12'])
+  })
+
+  it('reads a Polish numeric date day first, even when the model read it month first', () => {
+    const built = build({ language: 'pl', dates: [date('04.05.2026', '2026-04-05')] })
+
+    expect(built.dates.map((item) => item.date)).toEqual(['2026-05-04'])
+  })
+
+  it('keeps the day the model chose from a quote that names two', () => {
+    const built = build({
+      dates: [date('od 1 kwietnia 2027 r. do 31 marca 2028 r.', '2028-03-31')],
+    })
+
+    expect(built.dates.map((item) => item.date)).toEqual(['2028-03-31'])
+  })
+
+  it('takes a summary naming a table cell with its currency as stated by the document', () => {
+    const built = build({
+      summarySentences: [
+        'Zaliczka netto wynosi 55 350,00 zł.',
+        'Do zapłaty jest 68 080,50 zł.',
+        'Kara wynosi 77 000,00 zł.',
+      ],
+    })
+
+    expect(built.meta?.unverifiedSentences).toEqual(['Kara wynosi 77 000,00 zł.'])
   })
 })

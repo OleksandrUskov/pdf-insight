@@ -131,8 +131,11 @@ export function parseDate(phrase: string): ParsedDate | null {
   match = /(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/.exec(text)
   if (match) return day(isoIfReal(Number(match[3]), Number(match[2]), Number(match[1])))
 
-  // "12 marca 2026 r.", "12 March 2026", "12th March 2026"
-  match = /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(\p{L}+)\.?\s+(\d{4})/u.exec(text)
+  // "12 marca 2026 r.", "12. marca 2026", "12-go marca 2026", "12 March 2026", "12th of March, 2026"
+  match =
+    /(?<!\d)(\d{1,2})(?:st|nd|rd|th|-go)?\.?\s+(?:(?:day\s+)?of\s+)?(\p{L}+)\.?,?\s+(\d{4})/u.exec(
+      text,
+    )
   const monthOfDay = match?.[2] ? monthNumber(match[2]) : null
   if (match && monthOfDay) return day(isoIfReal(Number(match[3]), monthOfDay, Number(match[1])))
 
@@ -204,6 +207,15 @@ const PERIOD_WORDS: ReadonlySet<string> = new Set([
   'half',
 ])
 
+/** The first three letters of every month name: a slip keeps them ("marsz"), "9 miesięcy" does not. */
+const MONTH_STEMS = [
+  ...new Set(
+    [...MONTHS_GENITIVE, ...MONTHS_NOMINATIVE, ...MONTHS_ENGLISH].map((name) =>
+      fold(name).slice(0, 3),
+    ),
+  ),
+]
+
 /**
  * Dates in prose with a word in place of the month that is no month at all, such as "31 marsz
  * 2028" for "31 marca 2028": a slip of the model that the money check cannot see. Returns each
@@ -214,7 +226,11 @@ export function invalidDateWords(sentence: string): string[] {
   return [...phrases]
     .filter(([, word]) => {
       const folded = fold(word ?? '')
-      return monthNumber(folded) === null && !PERIOD_WORDS.has(folded)
+      return (
+        monthNumber(folded) === null &&
+        !PERIOD_WORDS.has(folded) &&
+        MONTH_STEMS.some((monthStem) => folded.startsWith(monthStem))
+      )
     })
     .map(([phrase]) => phrase)
 }
