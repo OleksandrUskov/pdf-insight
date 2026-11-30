@@ -44,13 +44,27 @@ function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   )
 }
 
-/** The words an item was read from and their page: what a reader checks it against. */
-function SourceCell({ source, page }: { source?: string; page?: number | null }) {
-  if (!source && !page) return <td>—</td>
+/**
+ * What an item is about, then, in a quieter line, the words it was read from and their page: what
+ * a reader checks it against. One cell rather than a column of its own, so the table keeps two
+ * columns and stays readable on a 360 px phone.
+ */
+function ContextCell({
+  context,
+  source,
+  page,
+}: {
+  context: string
+  source?: string
+  page?: number | null
+}) {
+  const where: string[] = []
+  if (source) where.push(`„${source}”`)
+  if (page) where.push(`str. ${String(page)}`)
   return (
     <td>
-      {source && <span className="source__quote">„{source}”</span>}
-      {page ? <span className="source__page">str. {page}</span> : null}
+      {context}
+      {where.length > 0 && <span className="source">{where.join(' · ')}</span>}
     </td>
   )
 }
@@ -175,12 +189,11 @@ export function ResultView({ result }: { result: Analysis }) {
         <h2 id="amounts-title">Kwoty</h2>
         {result.amounts.length > 0 ? (
           <ResultTable
-            columns={['Kwota', 'Czego dotyczy', 'Źródło']}
+            columns={['Kwota', 'Czego dotyczy']}
             rows={result.amounts.map((amount) => (
               <tr key={`${String(amount.value)}-${amount.currency}-${amount.context}`}>
                 <td className="nowrap">{formatMoney(amount.value, amount.currency)}</td>
-                <td>{amount.context}</td>
-                <SourceCell source={amount.source} page={amount.page} />
+                <ContextCell context={amount.context} source={amount.source} page={amount.page} />
               </tr>
             ))}
           />
@@ -193,12 +206,11 @@ export function ResultView({ result }: { result: Analysis }) {
         <h2 id="dates-title">Daty</h2>
         {result.dates.length > 0 ? (
           <ResultTable
-            columns={['Data', 'Czego dotyczy', 'Źródło']}
+            columns={['Data', 'Czego dotyczy']}
             rows={result.dates.map((item) => (
               <tr key={`${item.date}-${item.context}`}>
                 <td className="nowrap">{formatDate(item.date, item.precision)}</td>
-                <td>{item.context}</td>
-                <SourceCell source={item.source} page={item.page} />
+                <ContextCell context={item.context} source={item.source} page={item.page} />
               </tr>
             ))}
           />
