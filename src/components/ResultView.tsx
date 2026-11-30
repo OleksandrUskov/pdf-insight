@@ -1,11 +1,13 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { Analysis } from '../../shared/analysis-schema'
+import { downloadJson } from '../lib/download'
 import { ATTEMPT_FORMS, countOf, listInPolish, PAGE_FORMS } from '../lib/format'
 import {
   documentTypeLabel,
   fallbackReasonText,
   formatDate,
   formatMoney,
+  keepNumbersTogether,
   languageName,
 } from '../lib/display'
 
@@ -22,9 +24,17 @@ function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   }
   const quote = (items: typeof meta.dropped) => items.map((item) => `„${item.value}”`).join(', ')
   const notFound = meta.dropped.filter((item) => item.reason === 'not found in the document')
-  const unreadable = meta.dropped.filter((item) => item.reason !== 'not found in the document')
+  const withoutCurrency = meta.dropped.filter((item) => item.reason === 'no ISO 4217 currency')
+  const unreadable = meta.dropped.filter(
+    (item) => !notFound.includes(item) && !withoutCurrency.includes(item),
+  )
   if (notFound.length > 0) {
     notes.push(`Pominięto pozycje, których nie znaleziono w tekście dokumentu: ${quote(notFound)}.`)
+  }
+  if (withoutCurrency.length > 0) {
+    notes.push(
+      `Pominięto liczby, które model uznał za kwoty, choć nie mają waluty: ${quote(withoutCurrency)}.`,
+    )
   }
   if (unreadable.length > 0) {
     notes.push(`Pominięto pozycje, których nie udało się odczytać: ${quote(unreadable)}.`)
@@ -146,17 +156,27 @@ export function ResultView({ result }: { result: Analysis }) {
           </div>
         </dl>
         {meta && <AnalysisWarnings meta={meta} />}
+        {/* The Definition of Done ends with this file: one tap here, not seven screens down on a phone. */}
+        <button
+          type="button"
+          className="button button--primary result-download"
+          onClick={() => {
+            downloadJson(result, document.fileName)
+          }}
+        >
+          Pobierz JSON
+        </button>
       </section>
 
       <section className="card" aria-labelledby="summary-title">
         <h2 id="summary-title">Podsumowanie</h2>
         <p className="summary" lang={document.language}>
-          {result.summary}
+          {keepNumbersTogether(result.summary)}
         </p>
         <h3>Najważniejsze punkty</h3>
         <ul className="key-points" lang={document.language}>
           {result.keyPoints.map((point) => (
-            <li key={point}>{point}</li>
+            <li key={point}>{keepNumbersTogether(point)}</li>
           ))}
         </ul>
       </section>
