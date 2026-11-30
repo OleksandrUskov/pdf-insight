@@ -84,8 +84,8 @@ function partNote({ pages, part, pageCount }: AnalyzeRequest): string {
 }
 
 export function buildPrompt(request: AnalyzeRequest, nonce: string): Prompt {
-  const withoutText = request.pages.filter((p) => p.source === 'none').map((p) => p.page)
-  const readByOcr = request.pages.filter((p) => p.source === 'ocr').map((p) => p.page)
+  const withoutText = request.pages.filter((page) => page.source === 'none').map(({ page }) => page)
+  const readByOcr = request.pages.filter((page) => page.source === 'ocr').map(({ page }) => page)
 
   return {
     system: SYSTEM_PROMPT.replaceAll('NONCE', nonce),

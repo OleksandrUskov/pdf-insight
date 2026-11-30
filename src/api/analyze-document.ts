@@ -179,7 +179,9 @@ export async function analyzeText(
     {
       language: mainLanguage(answers),
       parts: answers.map(({ extraction }) => ({
-        summarySentences: extraction.summarySentences.map((s) => s.slice(0, MAX_MERGED_SENTENCE)),
+        summarySentences: extraction.summarySentences.map((sentence) =>
+          sentence.slice(0, MAX_MERGED_SENTENCE),
+        ),
         keyPoints: extraction.keyPoints.map((point) => point.slice(0, MAX_MERGED_POINT)),
       })),
       ...(request.simulate ? { simulate: request.simulate } : {}),

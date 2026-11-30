@@ -74,9 +74,10 @@ export async function extractText(
     })
 
     // Scans are drawn now, while the document is open; OCR reads the images in the next step.
-    for (const page of pages.filter((p) => p.source === 'none').slice(0, MAX_OCR_PAGES)) {
+    const scans = pages.filter((page) => page.source === 'none').slice(0, MAX_OCR_PAGES)
+    for (const scan of scans) {
       try {
-        page.image = await renderPageImage(await pdf.getPage(page.pageNumber))
+        scan.image = await renderPageImage(await pdf.getPage(scan.pageNumber))
       } catch {
         // A page that cannot be drawn stays without text, and the user is told so.
       }

@@ -46,7 +46,7 @@ function analysisOf(fileName: string, pages = 4): Analysis {
   return copy
 }
 
-const minute = (n: number) => new Date(Date.UTC(2026, 10, 30, 15, n))
+const minute = (minutes: number) => new Date(Date.UTC(2026, 10, 30, 15, minutes))
 
 const fileNames = (storage: HistoryStorage) =>
   readHistory(storage).map((entry) => entry.analysis.document.fileName)
@@ -100,8 +100,8 @@ describe('history', () => {
   it(`keeps only the ${String(HISTORY_LIMIT)} newest analyses`, () => {
     const storage = new FakeStorage()
 
-    for (let n = 1; n <= HISTORY_LIMIT + 2; n++) {
-      addToHistory(storage, analysisOf(`${String(n)}.pdf`), minute(n))
+    for (let order = 1; order <= HISTORY_LIMIT + 2; order++) {
+      addToHistory(storage, analysisOf(`${String(order)}.pdf`), minute(order))
     }
 
     const names = fileNames(storage)

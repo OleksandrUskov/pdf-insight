@@ -8,7 +8,6 @@ import {
   moneyMentions,
   normalizeCurrency,
   parseAmount,
-  toCents,
 } from '../../../shared/money'
 import { fold, squash } from '../../../shared/text'
 import type { ExtractedDocument } from '../pdf/extract-text'
@@ -72,9 +71,11 @@ export function personFound(name: string, textWords: readonly string[]): boolean
   const last = tokens.at(-1)
   if (!first || !last || tokens.length < 2) return false
   return textWords.some(
-    (word, i) =>
+    (word, position) =>
       word.startsWith(stem(last)) &&
-      textWords.slice(Math.max(0, i - 3), i + 4).some((near) => near.startsWith(stem(first))),
+      textWords
+        .slice(Math.max(0, position - 3), position + 4)
+        .some((near) => near.startsWith(stem(first))),
   )
 }
 
@@ -98,9 +99,9 @@ function titleFound(title: string, textWords: ReadonlySet<string>): boolean {
 function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] {
   const seen = new Set<string>()
   return items.filter((item) => {
-    const k = key(item)
-    if (seen.has(k)) return false
-    seen.add(k)
+    const itemKey = key(item)
+    if (seen.has(itemKey)) return false
+    seen.add(itemKey)
     return true
   })
 }
@@ -255,12 +256,12 @@ export function buildResult(
     },
     amounts: uniqueBy(
       amounts,
-      (a) => `${String(toCents(a.value))}|${a.currency}|${fold(a.context)}`,
+      (amount) => `${moneyKey(amount.value, amount.currency)}|${fold(amount.context)}`,
     )
       .map((amount) => ({ amount, at: foldedText.indexOf(fold(amount.source)) }))
       .sort((a, b) => a.at - b.at)
       .map(({ amount }) => amount),
-    dates: uniqueBy(dates, (d) => `${d.date}|${fold(d.context)}`).sort((a, b) =>
+    dates: uniqueBy(dates, (item) => `${item.date}|${fold(item.context)}`).sort((a, b) =>
       a.date.localeCompare(b.date),
     ),
     keywords: uniqueBy(
@@ -270,12 +271,16 @@ export function buildResult(
     meta: {
       generatedAt: now.toISOString(),
       ...meta,
-      pagesWithoutText: document.pages.filter((p) => p.source === 'none').map((p) => p.pageNumber),
-      ocrPages: document.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNumber),
+      pagesWithoutText: document.pages
+        .filter((page) => page.source === 'none')
+        .map((page) => page.pageNumber),
+      ocrPages: document.pages
+        .filter((page) => page.source === 'ocr')
+        .map((page) => page.pageNumber),
       injectionPages: [
         ...new Set([
           ...findInjectionLines(
-            document.pages.map((p) => ({ page: p.pageNumber, text: p.text })),
+            document.pages.map((page) => ({ page: page.pageNumber, text: page.text })),
           ).map((line) => line.page),
           ...extraction.injectionAttempts.flatMap((attempt) =>
             attempt.page ? [attempt.page] : [],
