@@ -10,6 +10,11 @@
     // The only website allowed to call the API. An Origin never carries a path.
     "ALLOWED_ORIGINS": "https://oleksandruskov.github.io",
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    // Asked in order when the first model gives no answer (an overloaded model answers 503).
+    // 3.1 Flash Lite is the only other model with the same free quota (15 a minute, 500 a day),
+    // so it can carry all traffic: 11.2 s on the test contract. Measured and left out on 30.11:
+    // 3.8 Flash (20 a day) did not answer the contract within its 15 s.
+    "GEMINI_BACKUP_MODELS": "gemini-3.1-flash-lite",
     // Measured on the test contract: 23 s and valid on the first attempt (Gemma 4 26B took 108 s).
     "FALLBACK_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   },

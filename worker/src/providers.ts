@@ -12,12 +12,39 @@ export interface ModelProvider {
 /** The provider did not give an answer at all: an HTTP error, a timeout, a block. */
 export class ProviderError extends Error {
   readonly status: number | null
+  /** How long the provider asked us to wait before trying again, if it said so. */
+  readonly retryAfterMs: number | null
 
-  constructor(message: string, status: number | null = null, options?: ErrorOptions) {
+  constructor(
+    message: string,
+    status: number | null = null,
+    options?: ErrorOptions & { retryAfterMs?: number | null },
+  ) {
     super(message, options)
     this.name = 'ProviderError'
     this.status = status
+    this.retryAfterMs = options?.retryAfterMs ?? null
   }
+}
+
+/** Google's error body may carry RetryInfo ("retryDelay": "17s"); only that field is read. */
+const googleRetrySchema = z.object({
+  error: z.object({
+    details: z.array(z.object({ retryDelay: z.string().optional() }).loose()).optional(),
+  }),
+})
+
+/**
+ * How long Google asks us to wait: the Retry-After header (seconds) or RetryInfo in the body.
+ * Null when it does not say. Nothing else of the body is kept: it could echo the document.
+ */
+async function retryAfterMs(response: Response): Promise<number | null> {
+  const header = Number(response.headers.get('Retry-After'))
+  if (Number.isFinite(header) && header > 0) return header * 1000
+  const body = googleRetrySchema.safeParse(await response.json().catch(() => null))
+  const delay = body.data?.error.details?.find((detail) => detail.retryDelay)?.retryDelay
+  const seconds = delay ? /^(\d+(?:\.\d+)?)s$/.exec(delay)?.[1] : undefined
+  return seconds ? Number(seconds) * 1000 : null
 }
 
 /** The longest answer either model may give, in tokens. */
@@ -85,7 +112,11 @@ export function geminiProvider(apiKey: string, model: string): ModelProvider {
         },
       )
       // The body of an error can echo the document, so it is neither returned nor logged.
-      if (!response.ok) throw new ProviderError('Gemini answered with an error', response.status)
+      if (!response.ok) {
+        throw new ProviderError('Gemini answered with an error', response.status, {
+          retryAfterMs: await retryAfterMs(response),
+        })
+      }
 
       const data = geminiResponseSchema.parse(await response.json())
       const candidate = data.candidates?.[0]

@@ -47,14 +47,15 @@ describe('DiagnosticsPanel', () => {
     const { onRun, user } = await renderOpen(done)
 
     await user.click(screen.getByRole('button', { name: 'Gemini niedostępne' }))
+    await user.click(screen.getByRole('button', { name: 'Główny model niedostępny' }))
 
-    expect(onRun).toHaveBeenCalledWith('primary-down')
+    expect(onRun.mock.calls).toEqual([['gemini-down'], ['primary-down']])
   })
 
   it('offers every fault the Worker and the browser can simulate', async () => {
     await renderOpen(done)
 
-    expect(screen.getAllByRole('button')).toHaveLength(7)
+    expect(screen.getAllByRole('button')).toHaveLength(8)
   })
 
   it('shows how the last run went: model, attempts, repairs and time', async () => {

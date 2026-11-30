@@ -8,6 +8,7 @@ import {
   failureCode,
   mergeSummaries,
   recognizePage,
+  retryDelay,
 } from './analyze'
 import type { Prompt } from './prompt'
 import { ProviderError, type ModelProvider } from './providers'
@@ -42,14 +43,18 @@ const valid: Extraction = {
 }
 
 /** A model that answers with the given texts in turn and remembers what it was asked. */
-function fakeModel(name: ModelProvider['name'], answers: (string | Error)[]) {
+function fakeModel(
+  name: ModelProvider['name'],
+  answers: (string | Error)[],
+  model = `${name}-test`,
+) {
   const prompts: Prompt[] = []
   const generate = vi.fn((prompt: Prompt) => {
     prompts.push(prompt)
     const next = answers.shift() ?? new Error('no more answers')
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next)
   })
-  const provider: ModelProvider = { name, model: `${name}-test`, generate }
+  const provider: ModelProvider = { name, model, generate }
   return { provider, prompts, generate }
 }
 
@@ -107,8 +112,9 @@ describe('analyzeDocument', () => {
     expect(gemini.generate).toHaveBeenCalledTimes(2)
   })
 
-  it('asks the fallback model when Gemini does not answer, even after its second try', async () => {
+  it('asks the fallback model when Gemini does not answer, even after its retries', async () => {
     const gemini = fakeModel('gemini', [
+      new ProviderError('quota', 429),
       new ProviderError('quota', 429),
       new ProviderError('quota', 429),
     ])
@@ -120,8 +126,7 @@ describe('analyzeDocument', () => {
       retryDelayMs: 0,
     })
 
-    expect(gemini.generate).toHaveBeenCalledTimes(2)
-
+    expect(gemini.generate).toHaveBeenCalledTimes(3)
     expect(result.meta).toMatchObject({
       provider: 'workers-ai',
       model: 'workers-ai-test',
@@ -184,6 +189,7 @@ describe('analyzeDocument', () => {
 
   it('reports that no model is available when both fail, with why each failed', async () => {
     const gemini = fakeModel('gemini', [
+      new ProviderError('down', 503),
       new ProviderError('down', 503),
       new ProviderError('down', 503),
     ])
@@ -379,5 +385,103 @@ describe('recognizePage', () => {
     await expect(recognizePage(page, { primary: gemini.provider })).rejects.toMatchObject({
       failures: ['http-400'],
     })
+  })
+})
+
+describe('the chain of models', () => {
+  const overloaded = () => new ProviderError('overloaded', 503)
+
+  it('asks the second Gemini model when the first stays overloaded', async () => {
+    const first = fakeModel('gemini', [overloaded(), overloaded(), overloaded()])
+    const second = fakeModel('gemini', [json(valid)], 'gemini-second')
+    const workersAi = fakeModel('workers-ai', [])
+
+    const result = await analyzeDocument(request(), {
+      primary: first.provider,
+      backups: [second.provider],
+      fallback: workersAi.provider,
+      retryDelayMs: 0,
+    })
+
+    expect(result.meta).toMatchObject({
+      provider: 'gemini',
+      model: 'gemini-second',
+      fallbackReason: 'error',
+    })
+    expect(workersAi.generate).not.toHaveBeenCalled()
+  })
+
+  it('goes down the list of backups in order before Workers AI', async () => {
+    const first = fakeModel('gemini', [overloaded(), overloaded(), overloaded()])
+    const second = fakeModel('gemini', [overloaded(), overloaded(), overloaded()], 'gemini-second')
+    const third = fakeModel('gemini', [json(valid)], 'gemini-third')
+    const workersAi = fakeModel('workers-ai', [])
+
+    const result = await analyzeDocument(request(), {
+      primary: first.provider,
+      backups: [second.provider, third.provider],
+      fallback: workersAi.provider,
+      retryDelayMs: 0,
+    })
+
+    expect(result.meta.model).toBe('gemini-third')
+    expect(second.generate).toHaveBeenCalledTimes(3)
+    expect(workersAi.generate).not.toHaveBeenCalled()
+  })
+
+  it('does not wait out a pause longer than the model has: the next model is asked at once', async () => {
+    const first = fakeModel('gemini', [new ProviderError('quota', 429, { retryAfterMs: 30_000 })])
+    const second = fakeModel('gemini', [json(valid)], 'gemini-second')
+
+    const result = await analyzeDocument(request(), {
+      primary: first.provider,
+      backups: [second.provider],
+      retryDelayMs: 0,
+    })
+
+    expect(first.generate).toHaveBeenCalledOnce()
+    expect(result.meta).toMatchObject({ model: 'gemini-second', fallbackReason: 'quota' })
+  })
+
+  it('skips the main model for primary-down, and every Gemini model for gemini-down', async () => {
+    const providers = () => ({
+      primary: fakeModel('gemini', [json(valid)]).provider,
+      backups: [fakeModel('gemini', [json(valid)], 'gemini-second').provider],
+      fallback: fakeModel('workers-ai', [json(valid)]).provider,
+    })
+
+    const withoutMain = await analyzeDocument(request('primary-down'), providers())
+    const withoutGemini = await analyzeDocument(request('gemini-down'), providers())
+
+    expect(withoutMain.meta.model).toBe('gemini-second')
+    expect(withoutGemini.meta.provider).toBe('workers-ai')
+  })
+
+  it('reads a scan with the second Gemini model when the first fails, never with Workers AI', async () => {
+    const first = fakeModel('gemini', [new ProviderError('bad request', 400)])
+    const second = fakeModel('gemini', [json({ text: 'ANEKS NR 1' })], 'gemini-second')
+    const workersAi = fakeModel('workers-ai', [json({ text: 'never' })])
+
+    const result = await recognizePage(
+      { page: 11, mimeType: 'image/jpeg', image: 'aGVsbG8=' },
+      { primary: first.provider, backups: [second.provider], fallback: workersAi.provider },
+    )
+
+    expect(result.text).toBe('ANEKS NR 1')
+    expect(workersAi.generate).not.toHaveBeenCalled()
+  })
+})
+
+describe('retryDelay', () => {
+  it('waits a random time below the exponential cap: full jitter', () => {
+    for (let retry = 0; retry < 3; retry++) {
+      const delay = retryDelay(retry, 1000, null)
+      expect(delay).toBeGreaterThanOrEqual(0)
+      expect(delay).toBeLessThan(1000 * 2 ** retry)
+    }
+  })
+
+  it('waits at least as long as the provider asked', () => {
+    expect(retryDelay(0, 1000, 5000)).toBeGreaterThanOrEqual(5000)
   })
 })

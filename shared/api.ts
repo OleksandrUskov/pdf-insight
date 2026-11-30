@@ -41,7 +41,10 @@ export const SIMULATIONS = [
   'repairable-json',
   'invalid-then-valid',
   'invalid-twice',
+  /** The main model does not answer: the second Gemini model takes over. */
   'primary-down',
+  /** No Gemini model answers: Workers AI takes over. */
+  'gemini-down',
   'rate-limited',
 ] as const
 export type Simulation = (typeof SIMULATIONS)[number]

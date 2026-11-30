@@ -3,6 +3,8 @@ export interface Env {
   /** Secret, set with `wrangler secret put`. */
   GEMINI_API_KEY: string
   GEMINI_MODEL: string
+  /** Other Gemini models, comma-separated, asked in order when the first gives no answer. */
+  GEMINI_BACKUP_MODELS?: string
   FALLBACK_MODEL: string
   /** Comma-separated list of origins allowed to call the API. */
   ALLOWED_ORIGINS: string

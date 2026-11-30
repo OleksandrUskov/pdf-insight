@@ -170,6 +170,28 @@ describe('the Worker', () => {
     expect(new Headers(init.headers).get('x-goog-api-key')).toBe('test-key')
   })
 
+  it('does not wait out a pause Google asks for that does not fit, and says why it failed', async () => {
+    gemini.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 429,
+            status: 'RESOURCE_EXHAUSTED',
+            details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }],
+          },
+        }),
+        { status: 429 },
+      ),
+    )
+
+    const response = await call(post('/api/merge', mergeBody))
+
+    expect(response.status).toBe(503)
+    expect(gemini).toHaveBeenCalledOnce()
+    const logged = vi.mocked(console.info).mock.calls.flat().join(' ')
+    expect(logged).toContain('"failures":"http-429,error"')
+  })
+
   it('logs numbers only, never the text it was sent', async () => {
     await call(post('/api/merge', mergeBody))
 

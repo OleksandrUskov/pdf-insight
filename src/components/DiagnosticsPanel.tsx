@@ -30,9 +30,15 @@ const FAULTS: readonly FaultOption[] = [
   },
   {
     fault: 'primary-down',
+    label: 'Główny model niedostępny',
+    expected:
+      'Serwer pomija główny model Gemini i pyta drugi model Gemini, z osobnym limitem. Wynik przychodzi w podobnym czasie.',
+  },
+  {
+    fault: 'gemini-down',
     label: 'Gemini niedostępne',
     expected:
-      'Serwer od razu używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy.',
+      'Serwer pomija oba modele Gemini i używa modelu zapasowego Workers AI. Wynik przychodzi wolniej i jest uboższy.',
   },
   {
     fault: 'rate-limited',

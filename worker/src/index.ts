@@ -195,6 +195,11 @@ async function handle(
   try {
     const answer = await parsed.run({
       primary: geminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL),
+      backups: (env.GEMINI_BACKUP_MODELS ?? '')
+        .split(',')
+        .map((model) => model.trim())
+        .filter(Boolean)
+        .map((model) => geminiProvider(env.GEMINI_API_KEY, model)),
       fallback: workersAiProvider(env.AI, env.FALLBACK_MODEL),
     })
     log({
