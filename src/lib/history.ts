@@ -18,15 +18,36 @@ export interface HistoryEntry {
   id: string
   /** When the analysis was saved, ISO 8601. */
   savedAt: string
+  /** The analysed text's fingerprint; entries saved before it was kept have none. */
+  fingerprint?: string
   analysis: Analysis
 }
 
 const storedSchema = z.object({
   version: z.literal(1),
   entries: z.array(
-    z.object({ id: z.string().min(1), savedAt: z.iso.datetime(), analysis: z.unknown() }),
+    z.object({
+      id: z.string().min(1),
+      savedAt: z.iso.datetime(),
+      fingerprint: z.string().min(1).optional(),
+      analysis: z.unknown(),
+    }),
   ),
 })
+
+/**
+ * Identifies a document by the text that was analysed, not by its file name: two invoices saved
+ * as faktura.pdf are two documents. FNV-1a over the text, with its length, is enough to tell
+ * apart the few documents the history holds. Not crypto.subtle, which exists only on HTTPS.
+ */
+export function textFingerprint(pages: readonly { text: string }[]): string {
+  const text = pages.map((page) => page.text).join('\f')
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193)
+  }
+  return `${String(text.length)}:${(hash >>> 0).toString(16)}`
+}
 
 /** localStorage, or null where the browser blocks it (some privacy settings throw on access). */
 export function browserStorage(): HistoryStorage | null {
@@ -56,9 +77,9 @@ export function readHistory(storage: HistoryStorage): HistoryEntry[] {
   const stored = storedSchema.safeParse(data)
   if (!stored.success) return []
 
-  return stored.data.entries.flatMap(({ id, savedAt, analysis }) => {
+  return stored.data.entries.flatMap(({ id, savedAt, fingerprint, analysis }) => {
     const valid = analysisSchema.safeParse(analysis)
-    return valid.success ? [{ id, savedAt, analysis: valid.data }] : []
+    return valid.success ? [{ id, savedAt, fingerprint, analysis: valid.data }] : []
   })
 }
 
@@ -75,23 +96,21 @@ function writeHistory(storage: HistoryStorage, entries: HistoryEntry[]): History
   return clearHistory(storage)
 }
 
-const sameDocument = (first: Analysis, second: Analysis) =>
-  first.document.fileName === second.document.fileName &&
-  first.document.pages === second.document.pages
-
 /**
- * Puts a new analysis first. An older analysis of the same file is replaced, so analysing a
- * document again does not fill the list with copies.
+ * Puts a new analysis first. An older analysis of the same text is replaced, so analysing a
+ * document again does not fill the list with copies; another document under the same file name
+ * is kept. An entry without a fingerprint is never taken for the same document.
  */
 export function addToHistory(
   storage: HistoryStorage,
   analysis: Analysis,
+  fingerprint: string,
   now: Date = new Date(),
   // Not crypto.randomUUID(): it exists only on HTTPS, and a local network address is plain HTTP.
   id = `${String(now.getTime())}-${Math.random().toString(36).slice(2, 10)}`,
 ): HistoryEntry[] {
-  const older = readHistory(storage).filter((entry) => !sameDocument(entry.analysis, analysis))
-  const entries = [{ id, savedAt: now.toISOString(), analysis }, ...older]
+  const older = readHistory(storage).filter((entry) => entry.fingerprint !== fingerprint)
+  const entries = [{ id, savedAt: now.toISOString(), fingerprint, analysis }, ...older]
   return writeHistory(storage, entries.slice(0, HISTORY_LIMIT))
 }
 
