@@ -1,0 +1,47 @@
+import type { Analysis, DocumentType } from '../../shared/analysis-schema'
+
+/** How results are written for a Polish reader; the JSON itself stays in ISO formats. */
+
+const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  faktura: 'Faktura',
+  umowa: 'Umowa',
+  oferta: 'Oferta',
+  raport: 'Raport',
+  inne: 'Inny dokument',
+}
+
+export function documentTypeLabel(type: DocumentType): string {
+  return DOCUMENT_TYPE_LABELS[type]
+}
+
+export function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames(['pl'], { type: 'language' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+export function formatMoney(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)
+  } catch {
+    return `${new Intl.NumberFormat('pl-PL').format(value)} ${currency}`
+  }
+}
+
+const QUARTER_NUMERALS = ['I', 'II', 'III', 'IV']
+
+type DateItem = Analysis['dates'][number]
+
+export function formatDate(iso: string, precision: DateItem['precision'] = 'day'): string {
+  const date = new Date(`${iso}T00:00:00Z`)
+  if (precision === 'quarter') {
+    return `${QUARTER_NUMERALS[Math.floor(date.getUTCMonth() / 3)] ?? ''} kw. ${String(date.getUTCFullYear())}`
+  }
+  const options: Intl.DateTimeFormatOptions =
+    precision === 'month'
+      ? { month: 'long', year: 'numeric', timeZone: 'UTC' }
+      : { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }
+  return new Intl.DateTimeFormat('pl-PL', options).format(date)
+}
