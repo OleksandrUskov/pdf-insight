@@ -6,6 +6,12 @@ function excerpt(text: string): string {
   return text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text
 }
 
+function pagesWithoutTextMessage(pageNumbers: number[]): string {
+  return pageNumbers.length === 1
+    ? `Strona ${pageNumbers.join('')} nie zawiera tekstu do odczytania (to prawdopodobnie skan), więc jej treść nie trafi do analizy.`
+    : `Strony ${pageNumbers.join(', ')} nie zawierają tekstu do odczytania (to prawdopodobnie skany), więc ich treść nie trafi do analizy.`
+}
+
 /** What the reader should know about how the file was read, before trusting the analysis. */
 export function DocumentWarnings({ document }: { document: ExtractedDocument }) {
   const pagesWithoutText = document.pages.filter((page) => !page.hasTextLayer)
@@ -17,10 +23,7 @@ export function DocumentWarnings({ document }: { document: ExtractedDocument }) 
     <ul className="warnings" aria-label="Uwagi do odczytu dokumentu">
       {pagesWithoutText.length > 0 && (
         <li className="warning">
-          {pagesWithoutText.length === 1 ? 'Strona ' : 'Strony '}
-          {pagesWithoutText.map((page) => page.pageNumber).join(', ')} nie{' '}
-          {pagesWithoutText.length === 1 ? 'zawiera' : 'zawierają'} tekstu do odczytania (to
-          prawdopodobnie skan), więc ich treść nie trafi do analizy.
+          {pagesWithoutTextMessage(pagesWithoutText.map((p) => p.pageNumber))}
         </li>
       )}
       {smallTextPages.map((page) => (
