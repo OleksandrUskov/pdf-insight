@@ -11,8 +11,7 @@ import { DOCUMENT_TYPES } from './analysis-schema'
  * The app turns this into the public result (analysis-schema.ts) after checking it.
  */
 
-/** Text the result needs; an empty string is refused here, so it costs a retry, not the result. */
-/** Blank text is no text: a blank key point costs the retry, not the whole result. */
+/** Text the result needs: blank text is refused here, so it costs a retry, not the whole result. */
 const text = z.string().trim().min(1)
 
 const quoted = {

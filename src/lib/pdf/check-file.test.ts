@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkFile, MAX_FILE_SIZE_BYTES } from './check-file'
+import { checkFile } from './check-file'
 
 const pdfFile = (bytes: BlobPart, name = 'umowa.pdf') =>
   new File([bytes], name, { type: 'application/pdf' })
@@ -23,8 +23,15 @@ describe('checkFile', () => {
     expect(await checkFile(pdfFile(''))).toBe('empty')
   })
 
-  it('rejects a file over 10 MB', async () => {
-    expect(await checkFile(pdfFile(new Uint8Array(MAX_FILE_SIZE_BYTES + 1)))).toBe('too-large')
+  it('rejects a file of 10 MB and one byte: the brief sets the limit at 10 MB', async () => {
+    expect(await checkFile(pdfFile(new Uint8Array(10 * 1024 * 1024 + 1)))).toBe('too-large')
+  })
+
+  it('accepts a PDF of exactly 10 MB', async () => {
+    const exactly = new Uint8Array(10 * 1024 * 1024)
+    exactly.set(new TextEncoder().encode('%PDF-1.7'))
+
+    expect(await checkFile(pdfFile(exactly))).toBeNull()
   })
 
   it('rejects an image renamed to .pdf, which the extension and MIME type would let through', async () => {

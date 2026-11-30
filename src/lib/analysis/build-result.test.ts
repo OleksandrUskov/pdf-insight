@@ -463,3 +463,74 @@ Umowa wchodzi w życie w dniu podpisania.`
     expect(built.document.date).toBeNull()
   })
 })
+
+describe('buildResult, what the final review found', () => {
+  const read: ExtractedDocument = {
+    fileName: 'raport.pdf',
+    pageCount: 2,
+    pages: [
+      {
+        pageNumber: 1,
+        text: `Plik może mieć najwyżej 10 MB, a ekran 360 px.
+Kapitał zakładowy: 1 200 000,00 zł. Kara za opóźnienie: 50 000,00 zł.
+Wynagrodzenie wynosi 12 500,00 zł netto.`,
+        source: 'text',
+      },
+      {
+        pageNumber: 2,
+        text: `Limit kar umownych wynosi 200 000,00 zł.
+Razem netto 55 350,00 23% 12 730,50`,
+        source: 'text',
+      },
+    ],
+    smallText: [],
+  }
+  const build = (amounts: Extraction['amounts']) =>
+    buildResult(
+      { ...response, extraction: { ...extraction, amounts } },
+      read,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+  const amount = (source: string, value: number, page: number, currency = 'PLN') => ({
+    source,
+    page,
+    value,
+    currency,
+    context: `kwota ${source}`,
+  })
+
+  it('takes the value and the currency from a found quote, not from the model', () => {
+    const built = build([amount('12 500,00 zł', 125_000, 1, 'EUR')])
+
+    expect(built.amounts[0]).toMatchObject({ value: 12_500, currency: 'PLN' })
+  })
+
+  it('gives the model’s currency to a table cell standing alone, never to a number with a unit', () => {
+    const built = build([
+      amount('10 MB', 10, 1),
+      amount('360 px', 360, 1),
+      amount('55 350,00', 55_350, 2),
+    ])
+
+    expect(built.amounts.map(({ value, currency }) => ({ value, currency }))).toEqual([
+      { value: 55_350, currency: 'PLN' },
+    ])
+    expect(
+      built.meta?.dropped.filter(({ field }) => field === 'amounts').map(({ value }) => value),
+    ).toEqual(['10 MB', '360 px'])
+  })
+
+  it('lists amounts page by page in reading order, not where a shorter figure hides in a longer one', () => {
+    const built = build([
+      amount('200 000,00 zł', 200_000, 2),
+      amount('50 000,00 zł', 50_000, 1),
+      amount('1 200 000,00 zł', 1_200_000, 1),
+    ])
+
+    expect(built.amounts.map(({ source }) => source)).toEqual([
+      '1 200 000,00 zł',
+      '50 000,00 zł',
+      '200 000,00 zł',
+    ])
+  })
+})
