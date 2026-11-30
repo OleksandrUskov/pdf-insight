@@ -1,0 +1,86 @@
+import { z } from 'zod'
+import { extractionSchema } from './extraction-schema'
+
+/** The HTTP contract between the app and the Worker: `POST /api/analyze`. */
+
+/** One call carries at most this much text; a longer document is refused with a clear message. */
+export const MAX_DOCUMENT_CHARS = 150_000
+
+/**
+ * Faults the diagnostics panel can inject into a real analysis. They change what the Worker does
+ * with a real answer (or skip a provider); they never invent a result.
+ */
+export const SIMULATIONS = [
+  'repairable-json',
+  'invalid-then-valid',
+  'invalid-twice',
+  'primary-down',
+  'rate-limited',
+] as const
+export type Simulation = (typeof SIMULATIONS)[number]
+
+export const PAGE_SOURCES = ['text', 'ocr', 'none'] as const
+
+export const analyzeRequestSchema = z
+  .object({
+    pageCount: z.number().int().min(1).max(5000),
+    pages: z
+      .array(
+        z.object({
+          page: z.number().int().min(1),
+          text: z.string(),
+          /** How the text was obtained: the PDF's text layer, OCR of a scan, or not at all. */
+          source: z.enum(PAGE_SOURCES),
+        }),
+      )
+      .min(1)
+      .max(5000),
+    simulate: z.enum(SIMULATIONS).optional(),
+  })
+  .refine(
+    (request) =>
+      request.pages.reduce((sum, page) => sum + page.text.length, 0) <= MAX_DOCUMENT_CHARS,
+    { error: `The document text is longer than ${String(MAX_DOCUMENT_CHARS)} characters` },
+  )
+
+export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>
+
+export const analysisMetaSchema = z.object({
+  provider: z.enum(['gemini', 'workers-ai']),
+  model: z.string(),
+  attempts: z.number().int().min(1),
+  /** What was fixed in the model's answer before it was accepted, e.g. a Markdown code fence. */
+  repairs: z.array(z.string()),
+  durationMs: z.number(),
+  promptVersion: z.string(),
+})
+
+export type AnalysisMeta = z.infer<typeof analysisMetaSchema>
+
+export const analyzeResponseSchema = z.object({
+  extraction: extractionSchema,
+  meta: analysisMetaSchema,
+})
+
+export type AnalyzeResponse = z.infer<typeof analyzeResponseSchema>
+
+/** Error codes the Worker returns; the app maps each to a Polish message. */
+export const API_ERROR_CODES = [
+  'BAD_REQUEST',
+  'ORIGIN_NOT_ALLOWED',
+  'NOT_FOUND',
+  'METHOD_NOT_ALLOWED',
+  'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'RATE_LIMITED',
+  'BUSY',
+  'AI_INVALID_RESPONSE',
+  'AI_UNAVAILABLE',
+  'AI_TIMEOUT',
+  'INTERNAL',
+] as const
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
+
+export const apiErrorSchema = z.object({
+  error: z.object({ code: z.enum(API_ERROR_CODES), requestId: z.string() }),
+})

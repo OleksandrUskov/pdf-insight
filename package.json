@@ -16,7 +16,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:api": "wrangler dev -c worker/wrangler.jsonc --var ALLOWED_ORIGINS:http://localhost:5173",
+    "deploy:api": "wrangler deploy -c worker/wrangler.jsonc"
   },
   "dependencies": {
     "pdfjs-dist": "^6.5.438",
@@ -25,6 +27,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
@@ -46,6 +49,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1"
   }
 }

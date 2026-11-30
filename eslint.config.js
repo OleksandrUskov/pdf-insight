@@ -32,6 +32,15 @@ export default defineConfig([
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  {
+    // The Worker is a server: one structured log line per request is its observability.
+    // console.log stays forbidden; info and error are the only levels it uses.
+    files: ['worker/**/*.ts'],
+    languageOptions: { globals: globals.serviceworker },
+    rules: {
+      'no-console': ['error', { allow: ['info', 'error'] }],
+    },
+  },
   // Turns off formatting rules that would fight with Prettier. Must stay last.
   prettier,
 ])

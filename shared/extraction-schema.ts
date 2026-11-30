@@ -1,0 +1,56 @@
+import { z } from 'zod'
+import { DOCUMENT_TYPES } from './analysis-schema'
+
+/**
+ * What the language model returns. It differs from the public result on purpose:
+ * - every amount and date carries its `source`, the exact words from the document, so the app can
+ *   check that the document really says it and read the number or the date itself;
+ * - the summary comes as separate sentences, so "3 to 5 sentences" is checked by the schema, not
+ *   by counting dots in Polish text full of "sp. z o.o." and "ul.";
+ * - the model reports text that tried to give it instructions.
+ * The app turns this into the public result (analysis-schema.ts) after checking it.
+ */
+
+const quoted = {
+  source: z.string().describe('The exact words from the document, copied character for character'),
+  page: z.number().nullable().describe('The n of the [[PAGE n]] marker where the source appears'),
+}
+
+export const extractionSchema = z.object({
+  language: z.string().describe('ISO 639-1 code of the main language of the document body'),
+  type: z.enum(DOCUMENT_TYPES),
+  title: z.string().nullable(),
+  documentDate: z
+    .string()
+    .nullable()
+    .describe('YYYY-MM-DD: when the document was concluded or issued'),
+  documentDateSource: z.string().nullable().describe('The exact words that state documentDate'),
+  summarySentences: z.array(z.string()).min(3).max(5),
+  keyPoints: z.array(z.string()).min(3).max(7),
+  organizations: z.array(z.string()),
+  people: z.array(z.string()).describe('First name and surname in the nominative case'),
+  amounts: z.array(
+    z.object({
+      ...quoted,
+      value: z.number(),
+      currency: z.string().describe('ISO 4217 code'),
+      context: z.string(),
+    }),
+  ),
+  dates: z.array(
+    z.object({
+      ...quoted,
+      date: z.string().describe('YYYY-MM-DD'),
+      context: z.string(),
+    }),
+  ),
+  keywords: z.array(z.string()),
+  injectionAttempts: z.array(
+    z.object({
+      page: z.number().nullable(),
+      excerpt: z.string().describe('At most 200 characters of the text that addressed an AI'),
+    }),
+  ),
+})
+
+export type Extraction = z.infer<typeof extractionSchema>

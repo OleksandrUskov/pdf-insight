@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { parseDate } from './dates'
+
+describe('parseDate', () => {
+  it.each([
+    ['12.03.2026', '2026-03-12'],
+    ['zawarta w dniu 12.03.2026 r.', '2026-03-12'],
+    ['1 kwietnia 2026 r.', '2026-04-01'],
+    ['wtorek, 24 lutego 2026 r.', '2026-02-24'],
+    ['31 grudnia 2025 r.', '2025-12-31'],
+    ['2026-10-12', '2026-10-12'],
+  ])('reads "%s" as the day %s', (phrase, iso) => {
+    expect(parseDate(phrase)).toEqual({ iso, precision: 'day' })
+  })
+
+  it('reads numeric dates day first, the Polish way', () => {
+    expect(parseDate('05.03.2026')?.iso).toBe('2026-03-05')
+  })
+
+  it('reads a quarter as its first day and says it is a quarter', () => {
+    expect(parseDate('I kwartał 2027 r.')).toEqual({ iso: '2027-01-01', precision: 'quarter' })
+  })
+
+  it('reads a month without a day as the first of the month', () => {
+    expect(parseDate('marzec 2026')).toEqual({ iso: '2026-03-01', precision: 'month' })
+  })
+
+  it.each(['31.02.2026', '30 lutego 2026', 'brak daty'])('refuses "%s"', (phrase) => {
+    expect(parseDate(phrase)).toBeNull()
+  })
+})

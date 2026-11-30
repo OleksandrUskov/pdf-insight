@@ -77,6 +77,9 @@ npm run build          # typecheck + production build into dist/
 - Zod is version 4: `z.number().finite()` is a deprecated no-op (numbers reject Infinity and NaN
   already), dates use `z.iso.date()`, errors are formatted with `z.prettifyError()`.
 - `fileName` and `pages` are never asked of the model; the app knows them and the Worker adds them.
+- The fallback model is chosen by measurement on the test contract, not by its spec sheet: Gemma 4 26B
+  took 108 s (over the 30 s budget), Llama 3.3 70B fp8-fast 23 s. Workers AI has two request formats
+  (`@cf/meta/` models take the bare schema and `max_tokens`); `workersAiInput` picks the right one.
 - pdf.js 6: the worker is imported with `?url` from the installed package (never a CDN copy, whose
   version would not match), and a document is released through its loading task
   (`loadingTask.destroy()`); the document proxy has no `destroy()`.

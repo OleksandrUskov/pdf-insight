@@ -1,0 +1,3 @@
+# Copy to worker/.dev.vars for `npm run dev:api`. The real file is gitignored.
+# Production gets the key from `npx wrangler secret put GEMINI_API_KEY -c worker/wrangler.jsonc`.
+GEMINI_API_KEY=
