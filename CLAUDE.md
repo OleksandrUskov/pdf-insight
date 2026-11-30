@@ -70,5 +70,9 @@ npm run build          # typecheck + production build into dist/
 - The Vite template ships oxlint; the brief requires ESLint + Prettier, so oxlint is not used.
 - `eslint-plugin-jsx-a11y-x` (the es-tooling fork) replaces `eslint-plugin-jsx-a11y`, which has not
   been released since 2024 and does not support ESLint 10.
-- Component tests run in happy-dom: jsdom 30+ needs Node 24.15 or newer.
+- Component tests run in happy-dom: jsdom 30+ needs Node 24.15 or newer. Tests of `shared/` run in
+  plain Node (Vitest projects `app` and `shared`).
 - GitHub Pages serves the app under `/pdf-insight/`, set as `base` in `vite.config.ts`.
+- Zod is version 4: `z.number().finite()` is a deprecated no-op (numbers reject Infinity and NaN
+  already), dates use `z.iso.date()`, errors are formatted with `z.prettifyError()`.
+- `fileName` and `pages` are never asked of the model; the app knows them and the Worker adds them.
