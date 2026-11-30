@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { briefExample } from '../shared/fixtures/brief-example'
 import { App } from './App'
@@ -16,14 +17,16 @@ const read: ExtractedDocument = {
 }
 
 function showState(state: AnalysisState) {
+  const analyzeAgain = vi.fn()
   vi.mocked(useDocumentAnalysis).mockReturnValue({
     state,
     canAnalyzeAgain: state.step === 'done' || state.step === 'error',
     analyzeFile: vi.fn(),
-    analyzeAgain: vi.fn(),
+    analyzeAgain,
     reportTooManyFiles: vi.fn(),
     showSaved: vi.fn(),
   })
+  return { analyzeAgain }
 }
 
 beforeEach(() => {
@@ -44,11 +47,11 @@ describe('App, keyboard focus during an analysis', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Umowa serwisowa' })).toHaveFocus()
   })
 
-  it('lands on the error, where the retry button is', () => {
+  it('lands on the error, where the retry button is, and the button analyses again', async () => {
     showState({ step: 'analyzing', document: read, progress: null })
     const { rerender } = render(<App />)
 
-    showState({
+    const { analyzeAgain } = showState({
       step: 'error',
       problem: 'AI_UNAVAILABLE',
       message: 'Usługa sztucznej inteligencji jest chwilowo niedostępna. Spróbuj ponownie.',
@@ -58,5 +61,26 @@ describe('App, keyboard focus during an analysis', () => {
     rerender(<App />)
 
     expect(screen.getByRole('alert')).toHaveFocus()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Spróbuj ponownie' }))
+    expect(analyzeAgain).toHaveBeenCalledOnce()
+  })
+})
+
+describe('App, the states the brief asks for', () => {
+  it('shows an empty page that says what the user will get, and that the text goes to an AI API', () => {
+    showState({ step: 'idle' })
+    render(<App />)
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Co otrzymasz' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/trafiają one do API sztucznej inteligencji Google Gemini/),
+    ).toBeInTheDocument()
+  })
+
+  it('says what is happening while the AI analyses the document', () => {
+    showState({ step: 'analyzing', document: read, progress: null })
+    render(<App />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Analiza AI dokumentu umowa.pdf')
   })
 })
