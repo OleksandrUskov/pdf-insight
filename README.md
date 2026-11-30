@@ -7,13 +7,13 @@ Upload a PDF and get a 3–5 sentence summary in the document's own language, pl
 (parties, amounts, dates, key points) as JSON in a fixed schema.
 
 **Live demo: https://oleksandruskov.github.io/pdf-insight/**. Drop a PDF and the result appears in
-about 15 seconds; the 12-page test contract from the brief takes 14 s from upload to the rendered
-result.
+about 15 seconds; the 12-page test contract from the brief, its scanned page included, takes
+12–18 s from upload to the rendered result.
 
 ![PDF Insight showing the analysis of the test contract](docs/images/result.png)
 
-_The test contract from the brief. Page 11 is a scan and is reported as unreadable. The instruction
-to the AI hidden in 6 pt text on page 4 is reported and not followed._
+_The test contract from the brief. Page 11 is a scan, read by OCR. The instruction to the AI hidden
+in 6 pt text on page 4 is reported and not followed._
 
 ## How it works
 
@@ -26,10 +26,18 @@ sequenceDiagram
     participant L as Workers AI
     U->>B: drops a PDF (max 10 MB)
     B->>B: checks the file, extracts the text page by page
+    opt pages without a text layer, up to 5
+        B->>W: POST /api/ocr with the page drawn as a JPEG
+        W->>G: transcribe the page
+        W-->>B: the page's text
+    end
     B->>W: POST /api/analyze with the text only
     W->>W: origin allowlist, rate limits, size limit, Zod
     W->>G: prompt with the document in a randomly named tag
-    alt Gemini fails or takes over 20 s
+    alt the model is overloaded or too slow
+        W->>G: retried with jitter, then a second Gemini model
+    end
+    alt no Gemini model answers
         W->>L: the same prompt to the fallback model
     end
     W->>W: repair the JSON, validate, one retry if invalid
@@ -38,8 +46,9 @@ sequenceDiagram
     B-->>U: summary, tables, warnings, JSON preview and download
 ```
 
-- **The PDF stays in the browser.** pdf.js reads it there; only the text goes to the Worker. The
-  upload area says so, and names the AI services that receive the text.
+- **The PDF stays in the browser.** pdf.js reads it there; only the text goes to the Worker, and
+  the images of up to five scanned pages, for OCR. The upload area says so, and names the AI
+  services that receive them.
 - **The key stays in the Worker.** GitHub Pages serves static files only, and anything in a
   frontend build is public, so the Gemini key is a Cloudflare Worker secret. The app knows only the
   Worker's URL.
@@ -50,24 +59,25 @@ sequenceDiagram
 - **Every request fits every model.** A request carries at most 30,000 characters, sized with the
   fallback model's own tokenizer for its 24,000-token window. A longer document is split at page
   boundaries; its parts are analysed at the same time, and one more call merges their summaries.
-  Gemini gets a second try after a 503 before the fallback takes over.
+  An overloaded Gemini model is retried with jittered backoff, then a second Gemini model is asked,
+  and only then the fallback.
 
 The reasoning behind each choice is in [`docs/decisions/`](docs/decisions/README.md).
 
 ## What the brief asks for, and where it is
 
-| ID   | Requirement                                                   | Status  | Where                                                                                                                                                                                                              |
-| ---- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| F-01 | Drag & drop and file picker, PDF only, max 10 MB              | ✅      | `UploadZone`, `lib/pdf/check-file.ts`: the first bytes must be a PDF header, so a renamed image is refused; empty files, files over 10 MB and several files at once too                                            |
-| F-02 | Text extraction from PDFs with a text layer                   | ✅      | `lib/pdf/`: pdf.js in the browser; running headers and footers removed; pages without text and hidden small text reported                                                                                          |
-| F-03 | 3–5 sentence summary in the document's language, no invention | ✅      | `worker/src/prompt.ts`; a summary sentence naming money the document does not contain sends the answer back for one retry                                                                                          |
-| F-04 | Data in the schema of section 04, validated before display    | ✅      | `shared/analysis-schema.ts` (Zod), validated in the Worker and again in the browser                                                                                                                                |
-| F-05 | Readable results, JSON preview, `.json` download              | ✅      | `ResultView`, `JsonPreview` (download and copy)                                                                                                                                                                    |
-| F-06 | Loading, error with retry, empty state                        | ✅      | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                                                                  |
-| F-07 | Public demo on GitHub Pages                                   | ✅      | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                                                               |
-| F-08 | Long documents: split the text and merge the results          | ✅      | `lib/analysis/parts.ts`, `/api/merge`: over 25,000 characters the text is split at page boundaries into up to six parts analysed at the same time, then the model merges their summaries; up to 150,000 characters |
-| F-09 | History of recent analyses in the browser                     | ✅      | `lib/history.ts`, `HistoryList`: the last 10 results in `localStorage`, validated again when read back; open one, remove one, or clear all                                                                         |
-| F-10 | OCR for scans without a text layer                            | planned | today such pages are detected, reported, and marked for the model as unreadable                                                                                                                                    |
+| ID   | Requirement                                                   | Status | Where                                                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F-01 | Drag & drop and file picker, PDF only, max 10 MB              | ✅     | `UploadZone`, `lib/pdf/check-file.ts`: the first bytes must be a PDF header, so a renamed image is refused; empty files, files over 10 MB and several files at once too                                            |
+| F-02 | Text extraction from PDFs with a text layer                   | ✅     | `lib/pdf/`: pdf.js in the browser; running headers and footers removed; pages without text and hidden small text reported                                                                                          |
+| F-03 | 3–5 sentence summary in the document's language, no invention | ✅     | `worker/src/prompt.ts`; a summary sentence naming money the document does not contain sends the answer back for one retry                                                                                          |
+| F-04 | Data in the schema of section 04, validated before display    | ✅     | `shared/analysis-schema.ts` (Zod): every result is validated against it in the browser before display; the Worker first validates the model's answer against `shared/extraction-schema.ts`, no weaker              |
+| F-05 | Readable results, JSON preview, `.json` download              | ✅     | `ResultView`, `JsonPreview` (download and copy)                                                                                                                                                                    |
+| F-06 | Loading, error with retry, empty state                        | ✅     | `useDocumentAnalysis`; every error has a Polish message, and a retry reuses the text already read                                                                                                                  |
+| F-07 | Public demo on GitHub Pages                                   | ✅     | `.github/workflows/deploy.yml`: lint › test › build › deploy on every push to `main`                                                                                                                               |
+| F-08 | Long documents: split the text and merge the results          | ✅     | `lib/analysis/parts.ts`, `/api/merge`: over 25,000 characters the text is split at page boundaries into up to six parts analysed at the same time, then the model merges their summaries; up to 150,000 characters |
+| F-09 | History of recent analyses in the browser                     | ✅     | `lib/history.ts`, `HistoryList`: the last 10 results in `localStorage`, validated again when read back; open one, remove one, or clear all                                                                         |
+| F-10 | OCR for scans without a text layer                            | ✅     | `lib/pdf/page-image.ts`, `/api/ocr`: up to five pages without text are drawn as JPEG in the browser and read by Gemini; their text joins the document, marked as OCR                                               |
 
 ## Quality of the AI output
 
@@ -82,8 +92,9 @@ Measured on the test contract from the brief, through the deployed Worker (Gemin
   Kowalczyk"; the result says "Anna Kowalczyk".
 - **Prompt injection:** the instruction on page 4 is reported in the result and shown as a warning,
   and the user sees the hidden line itself.
-- **Scan:** page 11 has no text layer. The user is told, and the model is told the page exists but
-  cannot be read, so it does not guess what is on it.
+- **Scan:** page 11 has no text layer. Gemini reads its image in 3.8 s
+  ([decision 0006](docs/decisions/0006-scanned-pages-read-by-gemini.md)), so the result carries the
+  annex: the monthly fee rises from 12 300 to 13 100 PLN from 1 April 2027, the users from 120 to 135.
 
 A 41-page annual report (118,586 characters, generated for the test) went in five parts: 11.0 s
 from upload to result. The merged summary covers its first pages (revenue, profit, dividend), its
@@ -154,8 +165,8 @@ run gets `429 SIMULATION_LIMIT` and a Polish message; the other faults have no d
 - **Errors and logs give nothing away.** Errors carry a stable code and a request ID, never a stack
   trace or a provider's message. The Worker logs one line of numbers per request: never the text,
   the file name or the IP address. JSON responses carry `nosniff`, `no-store` and a deny-all CSP.
-- **The user is told before upload** that the text goes to an AI API, and not to upload confidential
-  documents.
+- **The user is told before upload** that the text, and the images of scanned pages, go to an AI
+  API, and not to upload confidential documents.
 
 ## Run it locally
 
@@ -257,24 +268,28 @@ CLAUDE.md            the rules AI agents follow in this repository
 
 ## Known limitations
 
-- **Free tiers.** Gemini's free tier allows this project 500 requests a day, and Gemini sometimes
-  answers 503 when it is overloaded; the Worker then tries again once and, if that fails too, the
-  Workers AI fallback answers. The fallback is slower (23–38 s on the test contract, above the
-  30 s target) and finds fewer amounts and dates, and the result says it answered.
+- **Free tiers.** Gemini's free tier allows this project 500 requests a day for each model, and
+  Gemini sometimes answers 503 when it is overloaded; the Worker then retries, asks the second
+  Gemini model, and only then the Workers AI fallback. The fallback is slower (23–38 s on the test
+  contract, above the 30 s target) and finds fewer amounts and dates, and the result says it
+  answered.
 - **Long documents** are limited to 150,000 characters (six parts). The merged summary sees the
   parts only through their own summaries, so a fact that a part's summary left out cannot reach
   it; the tables do not have this limit. If one part fails even after the retry and the fallback,
   the whole analysis fails with a message and a retry button.
-- **Scanned pages** are detected and reported, but not read yet.
-- **Many amounts.** The model lists every amount it finds, 61 on the test contract, although the
-  prompt asks for at most 30. Each one is grounded in the text, but the table is long.
+- **Scanned pages:** at most five per document are read by OCR, and only by Gemini: the fallback
+  model does not take images. A page OCR cannot read is reported, and the model is told it exists.
+- **Many amounts.** The model lists every amount it finds, 45–65 on the test contract, although
+  the prompt asks for at most 30. Each one is grounded in the text; the table shows the first 10
+  and the rest on request, and the JSON has them all.
 - **The summary is checked for money only.** Amounts and dates in the tables are grounded in the
   text; summary sentences are prose, and only the amounts they name are verified.
 - **Reading order** follows the order in which the PDF stores its text. That is right for the
   two-column page of the test contract, but a PDF stored in a different order would reach the model
   with its columns mixed.
 - **Rate limiting is approximate.** Cloudflare counts requests per location, and its counters are
-  eventually consistent, so a burst can get slightly more requests through than the limit.
+  eventually consistent, so a burst can get slightly more requests through than the limit. The
+  daily cap of «Gemini niedostępne» is kept in Workers KV, eventually consistent too.
 - **Password-protected PDFs** are refused with a message.
 - **The history stays in one browser.** It is kept in `localStorage`, so it does not follow the user
   to another device, and clearing the site's data removes it.
@@ -288,6 +303,8 @@ CLAUDE.md            the rules AI agents follow in this repository
 | [0003](docs/decisions/0003-gemini-with-a-measured-fallback.md)   | Gemini answers, Workers AI stands in; both chosen by measurement        |
 | [0004](docs/decisions/0004-trust-nothing-the-model-says.md)      | Nothing the model says is trusted: repair, validate, ground, retry once |
 | [0005](docs/decisions/0005-requests-sized-for-every-model.md)    | Every request fits every model; long documents go in parts              |
+| [0006](docs/decisions/0006-scanned-pages-read-by-gemini.md)      | Scanned pages are read by Gemini, sent as images                        |
+| [0007](docs/decisions/0007-a-second-gemini-model-and-retries.md) | A second Gemini model before the fallback, and retries with jitter      |
 
 Also decided, too small for a record of its own: the app is a single screen with no client-side
 routes, so GitHub Pages needs neither a `HashRouter` nor a `404.html` fallback; the Vite `base` is

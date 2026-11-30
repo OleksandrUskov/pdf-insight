@@ -1,6 +1,7 @@
 # 0002 — The PDF is read in the browser, and only its text is sent
 
-- **Status:** accepted, 2026-11-30
+- **Status:** accepted, 2026-11-30. Changed by [0006](0006-scanned-pages-read-by-gemini.md): the
+  images of up to five scanned pages are sent too, for OCR.
 - **Where:** `src/lib/pdf/`, `src/hooks/useDocumentAnalysis.ts`
 
 ## Context
@@ -37,7 +38,7 @@ the text, split into pages.
   upload area says this, and names the AI services that receive the text.
 - The page markers in the prompt let the model cite the page of every amount and date, and let the
   app check those quotes against the right text.
-- A scanned page gives no text here. It is reported and can be read by OCR as a separate step
-  (F-10).
+- A scanned page gives no text here. Up to five such pages are read by OCR, as images
+  ([0006](0006-scanned-pages-read-by-gemini.md)); a page OCR cannot read is reported.
 - Reading order is a known limitation: a PDF whose stored order is not its reading order would
   reach the model with mixed-up columns.

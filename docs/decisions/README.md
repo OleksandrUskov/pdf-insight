@@ -11,3 +11,5 @@ it explains. When a decision is replaced, its record stays and points to the one
 | [0003](0003-gemini-with-a-measured-fallback.md)   | Gemini answers, Workers AI stands in; both chosen by measurement        |
 | [0004](0004-trust-nothing-the-model-says.md)      | Nothing the model says is trusted: repair, validate, ground, retry once |
 | [0005](0005-requests-sized-for-every-model.md)    | Every request fits every model; long documents go in parts              |
+| [0006](0006-scanned-pages-read-by-gemini.md)      | Scanned pages are read by Gemini, sent as images                        |
+| [0007](0007-a-second-gemini-model-and-retries.md) | A second Gemini model before the fallback, and retries with jitter      |
