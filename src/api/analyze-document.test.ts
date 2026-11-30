@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_DOCUMENT_CHARS, PART_CHARS, type AnalyzeRequest } from '../../shared/api'
 import type { Extraction } from '../../shared/extraction-schema'
-import { analyzeText, ApiError, type PartsProgress } from './analyze-document'
+import type { ExtractedDocument } from '../lib/pdf/extract-text'
+import { analyzeText, ApiError, recognizeScans, type PartsProgress } from './analyze-document'
 
 const extraction: Extraction = {
   language: 'pl',
@@ -41,12 +42,13 @@ const pathOf = (input: RequestInfo | URL) =>
     ? input.pathname
     : new URL(typeof input === 'string' ? input : input.url).pathname
 
-/** The Worker, answering each endpoint, and remembering what it was sent. */
-const worker = vi.fn<typeof fetch>((input) =>
+const answer: typeof fetch = (input) =>
   Promise.resolve(
     pathOf(input) === '/api/merge' ? json({ merged, meta }) : json({ extraction, meta }),
-  ),
-)
+  )
+
+/** The Worker, answering each endpoint, and remembering what it was sent. */
+const worker = vi.fn<typeof fetch>(answer)
 
 const sent = () =>
   worker.mock.calls.map(([input, init]) => ({
@@ -71,7 +73,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
-  worker.mockClear()
+  worker.mockReset()
+  worker.mockImplementation(answer)
 })
 
 describe('analyzeText', () => {
@@ -142,5 +145,71 @@ describe('analyzeText', () => {
     worker.mockResolvedValueOnce(json({ error: { code: 'RATE_LIMITED', requestId: 'r1' } }, 429))
 
     await expect(analyzeText(documentOf(1000))).rejects.toMatchObject({ problem: 'RATE_LIMITED' })
+  })
+})
+
+describe('recognizeScans', () => {
+  const image = { mimeType: 'image/jpeg' as const, data: 'aGVsbG8=' }
+  const scanned: ExtractedDocument = {
+    fileName: 'umowa.pdf',
+    pageCount: 3,
+    smallText: [],
+    pages: [
+      { pageNumber: 1, text: 'Umowa nr 7/2026', source: 'text' },
+      { pageNumber: 2, text: '', source: 'none', image },
+      { pageNumber: 3, text: '', source: 'none', image },
+    ],
+  }
+  const ocrAnswer = (text: string) => json({ text, meta })
+
+  it('puts the text read by OCR into its page, and drops the images', async () => {
+    worker.mockImplementation((input) =>
+      Promise.resolve(
+        pathOf(input) === '/api/ocr' ? ocrAnswer('ANEKS NR 1') : json({ extraction, meta }),
+      ),
+    )
+
+    const document = await recognizeScans(scanned)
+
+    expect(document.pages.map((page) => page.source)).toEqual(['text', 'ocr', 'ocr'])
+    expect(document.pages[1]?.text).toBe('ANEKS NR 1')
+    expect(document.pages.some((page) => page.image)).toBe(false)
+  })
+
+  it('leaves a page it could not read without text, and reads the others', async () => {
+    worker.mockImplementation((_input, init) => {
+      const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { page: number }
+      return Promise.resolve(
+        body.page === 2
+          ? json({ error: { code: 'AI_UNAVAILABLE', requestId: 'r1' } }, 503)
+          : ocrAnswer('ANEKS NR 1'),
+      )
+    })
+
+    const document = await recognizeScans(scanned)
+
+    expect(document.pages.map((page) => page.source)).toEqual(['text', 'none', 'ocr'])
+    expect(document.pages.some((page) => page.image)).toBe(false)
+  })
+
+  it('treats an empty answer as a page it could not read', async () => {
+    worker.mockImplementation(() => Promise.resolve(ocrAnswer('  \n ')))
+
+    const document = await recognizeScans(scanned)
+
+    expect(document.pages.map((page) => page.source)).toEqual(['text', 'none', 'none'])
+  })
+
+  it('reports each page read, and sends nothing for a document without scans', async () => {
+    const progress: number[] = []
+    worker.mockImplementation(() => Promise.resolve(ocrAnswer('tekst')))
+    await recognizeScans(scanned, (done) => progress.push(done))
+    worker.mockClear()
+
+    const unchanged = { ...scanned, pages: scanned.pages.slice(0, 1) }
+
+    expect(progress).toEqual([0, 1, 2])
+    expect(await recognizeScans(unchanged)).toBe(unchanged)
+    expect(worker).not.toHaveBeenCalled()
   })
 })

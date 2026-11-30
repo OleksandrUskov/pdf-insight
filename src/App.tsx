@@ -16,6 +16,8 @@ function statusText(state: AnalysisState): string {
       return state.pageCount === null
         ? `Otwieranie pliku ${state.fileName}…`
         : `Odczytywanie pliku ${state.fileName}: strona ${String(state.pagesRead)} z ${String(state.pageCount)}…`
+    case 'recognizing':
+      return `Odczytywanie skanów w pliku ${state.fileName} (OCR): gotowe ${String(state.done)} z ${String(state.total)}…`
     case 'analyzing': {
       const { progress, document } = state
       if (!progress) {
@@ -55,7 +57,8 @@ export function App() {
     useDocumentAnalysis({
       onResult: history.add,
     })
-  const busy = state.step === 'reading' || state.step === 'analyzing'
+  const busy =
+    state.step === 'reading' || state.step === 'recognizing' || state.step === 'analyzing'
 
   return (
     <div className="page">
@@ -103,6 +106,7 @@ export function App() {
           <>
             <DocumentWarnings
               pagesWithoutText={state.result.meta?.pagesWithoutText ?? []}
+              ocrPages={state.result.meta?.ocrPages ?? []}
               smallText={state.document?.smallText ?? []}
             />
             <ResultView result={state.result} />

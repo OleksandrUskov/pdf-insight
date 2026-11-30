@@ -4,6 +4,7 @@ import type { Analysis } from '../../shared/analysis-schema'
 import {
   analyzeText,
   ApiError,
+  recognizeScans,
   type ClientFault,
   type PartsProgress,
 } from '../api/analyze-document'
@@ -18,6 +19,8 @@ import { ExtractionError } from '../lib/pdf/extraction-error'
 export type AnalysisState =
   | { step: 'idle' }
   | { step: 'reading'; fileName: string; pagesRead: number; pageCount: number | null }
+  /** Scanned pages are being read by OCR (F-10). */
+  | { step: 'recognizing'; fileName: string; done: number; total: number }
   /** `progress` is set for a long document analysed in parts (F-08). */
   | { step: 'analyzing'; document: ExtractedDocument; progress: PartsProgress | null }
   /**
@@ -70,8 +73,8 @@ function toRequest(document: ExtractedDocument, simulate?: Simulation): AnalyzeR
     pageCount: document.pageCount,
     pages: document.pages.map((page) => ({
       page: page.pageNumber,
-      text: page.hasTextLayer ? page.text : '',
-      source: page.hasTextLayer ? 'text' : 'none',
+      text: page.source === 'none' ? '' : page.text,
+      source: page.source,
     })),
     ...(simulate ? { simulate } : {}),
   }
@@ -160,7 +163,11 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
         return
       }
       if (!isCurrent()) return
-      if (!document.pages.some((page) => page.hasTextLayer)) {
+      document = await recognizeScans(document, (done, total) => {
+        if (isCurrent()) setState({ step: 'recognizing', fileName: file.name, done, total })
+      })
+      if (!isCurrent()) return
+      if (!document.pages.some((page) => page.source !== 'none')) {
         setState(readError('no-text'))
         return
       }

@@ -62,3 +62,12 @@ export const mergedSummarySchema = extractionSchema.pick({
 })
 
 export type MergedSummary = z.infer<typeof mergedSummarySchema>
+
+/** What the model returns when it reads the image of a scanned page (F-10). */
+export const ocrSchema = z.object({
+  text: z
+    .string()
+    .describe('Every line of text printed on the page, in reading order, exactly as written'),
+})
+
+export type OcrText = z.infer<typeof ocrSchema>

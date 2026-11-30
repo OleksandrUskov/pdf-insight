@@ -16,9 +16,9 @@ const document: ExtractedDocument = {
   fileName: 'umowa-serwisowa.pdf',
   pageCount: 3,
   pages: [
-    { pageNumber: 1, text: page1, hasTextLayer: true },
-    { pageNumber: 2, text: page2, hasTextLayer: true },
-    { pageNumber: 3, text: '', hasTextLayer: false },
+    { pageNumber: 1, text: page1, source: 'text' },
+    { pageNumber: 2, text: page2, source: 'text' },
+    { pageNumber: 3, text: '', source: 'none' },
   ],
   smallText: [],
 }
@@ -123,6 +123,34 @@ describe('buildResult', () => {
       generatedAt: '2026-11-30T16:00:00.000Z',
       provider: 'gemini',
     })
+  })
+
+  it('grounds an amount read by OCR on a scanned page, and lists that page as read by OCR', () => {
+    const scanned: ExtractedDocument = {
+      ...document,
+      pages: [
+        ...document.pages.slice(0, 2),
+        {
+          pageNumber: 3,
+          text: 'ANEKS NR 1\nOd 1 kwietnia 2027 r. opłata wynosi 13 100,00 zł netto.',
+          source: 'ocr',
+        },
+      ],
+    }
+    const withAnnex: AnalyzeResponse = {
+      ...response,
+      extraction: {
+        ...extraction,
+        amounts: [
+          { source: '13 100,00 zł', page: 3, value: 13100, currency: 'PLN', context: 'opłata' },
+        ],
+      },
+    }
+
+    const annexed = buildResult(withAnnex, scanned)
+
+    expect(annexed.amounts.map((amount) => amount.value)).toEqual([13100])
+    expect(annexed.meta).toMatchObject({ ocrPages: [3], pagesWithoutText: [] })
   })
 
   it('refuses a result that breaks the brief’s schema', () => {

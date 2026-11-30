@@ -1,7 +1,9 @@
 import {
   analyzeRequestSchema,
+  MAX_OCR_IMAGE_CHARS,
   MAX_REQUEST_CHARS,
   mergeRequestSchema,
+  ocrRequestSchema,
   type AnalysisMeta,
   type ApiErrorCode,
   type Simulation,
@@ -11,6 +13,7 @@ import {
   AiUnavailableError,
   analyzeDocument,
   mergeSummaries,
+  recognizePage,
   type Providers,
 } from './analyze'
 import type { Env } from './env'
@@ -24,8 +27,10 @@ import {
 } from './http'
 import { geminiProvider, workersAiProvider } from './providers'
 
-/** The JSON body of the longest allowed request: Polish letters take two bytes in UTF-8. */
-const MAX_BODY_BYTES = MAX_REQUEST_CHARS * 3
+/** The JSON body of the longest allowed text request: Polish letters take two bytes in UTF-8. */
+const MAX_TEXT_BODY_BYTES = MAX_REQUEST_CHARS * 3
+/** A page image is base64, one byte a character, plus a few fields. */
+const MAX_OCR_BODY_BYTES = MAX_OCR_IMAGE_CHARS + 1_000
 
 interface Answer {
   body: { meta: AnalysisMeta }
@@ -40,43 +45,73 @@ type ParsedRequest =
   | 'invalid'
   | 'too-long'
 
+interface Route {
+  /** The largest body this endpoint accepts, checked before the body is read. */
+  maxBytes: number
+  parse: (payload: unknown) => ParsedRequest
+}
+
 /**
  * The endpoints. Each one only parses its body and runs its task; every guard (origin, method,
  * content type, size, rate limits) is shared, in `handle`.
  */
-const ROUTES = new Map<string, (payload: unknown) => ParsedRequest>([
+const ROUTES = new Map<string, Route>([
   [
     '/api/analyze',
-    (payload) => {
-      const parsed = analyzeRequestSchema.safeParse(payload)
-      if (!parsed.success) {
-        // The length rule is the only check on the request as a whole.
-        const tooLong = parsed.error.issues.some(
-          (issue) => issue.code === 'custom' && issue.path.length === 0,
-        )
-        return tooLong ? 'too-long' : 'invalid'
-      }
-      const request = parsed.data
-      return {
-        simulate: request.simulate,
-        run: async (providers) => ({
-          body: await analyzeDocument(request, providers),
-          pages: request.pages.length,
-          chars: request.pages.reduce((sum, page) => sum + page.text.length, 0),
-        }),
-      }
+    {
+      maxBytes: MAX_TEXT_BODY_BYTES,
+      parse: (payload) => {
+        const parsed = analyzeRequestSchema.safeParse(payload)
+        if (!parsed.success) {
+          // The length rule is the only check on the request as a whole.
+          const tooLong = parsed.error.issues.some(
+            (issue) => issue.code === 'custom' && issue.path.length === 0,
+          )
+          return tooLong ? 'too-long' : 'invalid'
+        }
+        const request = parsed.data
+        return {
+          simulate: request.simulate,
+          run: async (providers) => ({
+            body: await analyzeDocument(request, providers),
+            pages: request.pages.length,
+            chars: request.pages.reduce((sum, page) => sum + page.text.length, 0),
+          }),
+        }
+      },
     },
   ],
   [
     '/api/merge',
-    (payload) => {
-      const parsed = mergeRequestSchema.safeParse(payload)
-      if (!parsed.success) return 'invalid'
-      const request = parsed.data
-      return {
-        simulate: request.simulate,
-        run: async (providers) => ({ body: await mergeSummaries(request, providers) }),
-      }
+    {
+      maxBytes: MAX_TEXT_BODY_BYTES,
+      parse: (payload) => {
+        const parsed = mergeRequestSchema.safeParse(payload)
+        if (!parsed.success) return 'invalid'
+        const request = parsed.data
+        return {
+          simulate: request.simulate,
+          run: async (providers) => ({ body: await mergeSummaries(request, providers) }),
+        }
+      },
+    },
+  ],
+  [
+    '/api/ocr',
+    {
+      maxBytes: MAX_OCR_BODY_BYTES,
+      parse: (payload) => {
+        const parsed = ocrRequestSchema.safeParse(payload)
+        if (!parsed.success) {
+          const tooLong = parsed.error.issues.some((issue) => issue.code === 'too_big')
+          return tooLong ? 'too-long' : 'invalid'
+        }
+        const request = parsed.data
+        return {
+          simulate: undefined,
+          run: async (providers) => ({ body: await recognizePage(request, providers), pages: 1 }),
+        }
+      },
     },
   ],
 ])
@@ -133,7 +168,7 @@ async function handle(
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
     return fail('UNSUPPORTED_MEDIA_TYPE', 415)
   }
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES)
+  if (Number(request.headers.get('Content-Length') ?? 0) > route.maxBytes)
     return fail('PAYLOAD_TOO_LARGE', 413)
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
@@ -143,7 +178,7 @@ async function handle(
   if (!(await env.GLOBAL_LIMITER.limit({ key: 'all' })).success)
     return fail('BUSY', 503, { 'Retry-After': '60' })
 
-  const body = await readBodyWithLimit(request, MAX_BODY_BYTES)
+  const body = await readBodyWithLimit(request, route.maxBytes)
   if (body === null) return fail('PAYLOAD_TOO_LARGE', 413)
 
   let payload: unknown
@@ -152,7 +187,7 @@ async function handle(
   } catch {
     return fail('BAD_REQUEST', 400)
   }
-  const parsed = route(payload)
+  const parsed = route.parse(payload)
   if (parsed === 'too-long') return fail('PAYLOAD_TOO_LARGE', 413)
   if (parsed === 'invalid') return fail('BAD_REQUEST', 400)
   if (parsed.simulate === 'rate-limited') return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })

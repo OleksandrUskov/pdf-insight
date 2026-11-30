@@ -8,8 +8,12 @@ import {
   type ApiErrorCode,
   type MergeRequest,
   type MergeResponse,
+  type OcrRequest,
+  type OcrResponse,
+  ocrResponseSchema,
 } from '../../shared/api'
 import { combineParts, mainLanguage, splitIntoParts } from '../lib/analysis/parts'
+import type { ExtractedDocument, ExtractedPage } from '../lib/pdf/extract-text'
 
 /** The only code that talks to the backend. The address comes from VITE_API_URL at build time. */
 
@@ -82,6 +86,52 @@ export function requestMerge(
   clientFault?: ClientFault,
 ): Promise<MergeResponse> {
   return postJson('/api/merge', request, mergeResponseSchema, clientFault)
+}
+
+export function requestOcr(request: OcrRequest): Promise<OcrResponse> {
+  return postJson('/api/ocr', request, ocrResponseSchema)
+}
+
+/**
+ * Reads the scanned pages of a document with OCR (F-10), all at the same time. A page that cannot
+ * be read keeps no text, and the analysis goes on without it; the user is told which page it was.
+ * The images are dropped either way: they are not needed once read.
+ */
+export async function recognizeScans(
+  document: ExtractedDocument,
+  onProgress?: (done: number, total: number) => void,
+): Promise<ExtractedDocument> {
+  const scans = document.pages.filter((page) => page.image)
+  if (scans.length === 0) return document
+
+  let done = 0
+  onProgress?.(done, scans.length)
+  const texts = new Map<number, string>()
+  await Promise.all(
+    scans.map(async ({ pageNumber, image }) => {
+      try {
+        if (!image) return
+        const { text } = await requestOcr({
+          page: pageNumber,
+          mimeType: image.mimeType,
+          image: image.data,
+        })
+        if (text.trim()) texts.set(pageNumber, text)
+      } catch {
+        // Left without text: the warnings name the page.
+      } finally {
+        done++
+        onProgress?.(done, scans.length)
+      }
+    }),
+  )
+
+  const pages = document.pages.map((page): ExtractedPage => {
+    const text = texts.get(page.pageNumber)
+    if (text) return { pageNumber: page.pageNumber, text, source: 'ocr' }
+    return { pageNumber: page.pageNumber, text: page.text, source: page.source }
+  })
+  return { ...document, pages }
 }
 
 /** How far a long document has got: parts answered so far, and whether the merge is running. */

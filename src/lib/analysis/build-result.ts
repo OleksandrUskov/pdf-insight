@@ -200,7 +200,8 @@ export function buildResult(
     meta: {
       generatedAt: now.toISOString(),
       ...meta,
-      pagesWithoutText: document.pages.filter((p) => !p.hasTextLayer).map((p) => p.pageNumber),
+      pagesWithoutText: document.pages.filter((p) => p.source === 'none').map((p) => p.pageNumber),
+      ocrPages: document.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNumber),
       injectionPages: [
         ...new Set([
           ...findInjectionLines(
