@@ -214,7 +214,7 @@ describe('ResultView', () => {
     const warnings = screen.getByRole('list', { name: 'Uwagi' })
 
     expect(warnings).toHaveTextContent(
-      'To zdanie podaje kwotę, której nie znaleziono w dokumencie: „Wartość umowy wynosi 1 PLN.”',
+      'To zdanie podaje kwotę, której nie znaleziono w dokumencie: „Wartość umowy wynosi 1 PLN”.',
     )
     expect(warnings).toHaveTextContent('nie znaleziono w tekście dokumentu: „99 000 zł”')
     expect(warnings).toHaveTextContent('nie udało się odczytać: „wkrótce”')

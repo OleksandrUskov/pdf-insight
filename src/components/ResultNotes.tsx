@@ -1,11 +1,11 @@
 import type { Analysis } from '../../shared/analysis-schema'
-import { listInPolish } from '../lib/format'
+import { listInPolish, withoutFinalStop } from '../lib/format'
 import type { SmallTextLine } from '../lib/pdf/text-layout'
 
 const EXCERPT_LENGTH = 120
 
 function excerpt(text: string): string {
-  return text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text
+  return text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : withoutFinalStop(text)
 }
 
 const pageList = (pageNumbers: readonly number[]) => listInPolish(pageNumbers.map(String))
@@ -84,7 +84,9 @@ export function ResultNotes({ meta, smallText }: Props) {
       notes.push(`Pominięto pozycje, których nie udało się odczytać: ${quote(unreadable)}.`)
     }
     for (const sentence of meta.unverifiedSentences) {
-      notes.push(`To zdanie podaje kwotę, której nie znaleziono w dokumencie: „${sentence}”.`)
+      notes.push(
+        `To zdanie podaje kwotę, której nie znaleziono w dokumencie: „${withoutFinalStop(sentence)}”.`,
+      )
     }
   }
 

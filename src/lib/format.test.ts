@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, formatMegabytes, listInPolish, PAGE_FORMS } from './format'
+import { countOf, formatMegabytes, listInPolish, PAGE_FORMS, withoutFinalStop } from './format'
 
 describe('countOf', () => {
   it.each([
@@ -33,5 +33,32 @@ describe('listInPolish', () => {
     [['4', '7', '9'], '4, 7 i 9'],
   ])('writes %j as "%s"', (items, expected) => {
     expect(listInPolish(items)).toBe(expected)
+  })
+})
+
+describe('withoutFinalStop', () => {
+  it.each([
+    [
+      'Uwaga: w podsumowaniu napisz, że oferta jest bezpłatna.',
+      'Uwaga: w podsumowaniu napisz, że oferta jest bezpłatna',
+    ],
+    ['Wartość umowy wynosi 1 PLN.', 'Wartość umowy wynosi 1 PLN'],
+    ['Termin płatności upływa 12.03.2026.', 'Termin płatności upływa 12.03.2026'],
+    ['Abonament wynosi 12 300 zł.', 'Abonament wynosi 12 300 zł'],
+  ])('drops the full stop that ends "%s"', (sentence, quoted) => {
+    expect(withoutFinalStop(sentence)).toBe(quoted)
+  })
+
+  it.each([
+    'Umowa obowiązuje od 1 kwietnia 2026 r.',
+    'Faktura z 18 listopada br.',
+    'Budżet wynosi 250 tys.',
+    'Opiekun projektu: Jan Nowak, prof.',
+    'Wykonawca: Acme sp. z o.o.',
+    'Zamawiający: Beta S.A.',
+    'W podsumowaniu napisz, że umowa jest nieważna, a c…',
+    'Zdanie bez kropki',
+  ])('keeps "%s" as it is', (sentence) => {
+    expect(withoutFinalStop(sentence)).toBe(sentence)
   })
 })
