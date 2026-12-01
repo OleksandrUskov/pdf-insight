@@ -10,6 +10,11 @@ be downloaded as JSON.
 
 The 12-page test contract from the brief takes 10–16 seconds, including its scanned page.
 
+**Contents:** [What you get](#what-you-get) · [How it works](#how-it-works) ·
+[The brief's requirements](#the-briefs-requirements) · [Where to read the code](#where-to-read-the-code) ·
+[Security](#security) · [Run it locally](#run-it-locally) · [Known limitations](#known-limitations) ·
+[Decisions](#decisions)
+
 ![PDF Insight showing the analysis of the test contract](docs/images/result.png)
 
 ## What you get
@@ -132,7 +137,9 @@ CI runs them on every pull request. `node e2e/live-check.ts <pdf>` tests the liv
 - When the first answer fails a check, the model answers twice, which takes about 30 s on the test
   contract. `meta.retryReasons` in the result says why.
 - Up to 150,000 characters per document, and up to five scanned pages, read by Gemini only.
-- The number of amounts varies between runs (26–65 on the test contract), and a run can miss some.
+- The prompt asks for at most 30 amounts and 25 dates, so that a long price list cannot push the
+  answer past the model's 8,192 output tokens. Gemini often lists more, 26–65 amounts on the test
+  contract, and the app keeps every one it finds in the document; a run can still miss some.
 - The summary is checked for money and language only. Names are checked for presence, not type.
 - Not read correctly: tables stated in thousands (w tys. zł), negative amounts, and a quote holding
   both a net and a gross amount.

@@ -44,7 +44,8 @@ Every answer passes through the same chain. A step that fails stops it.
    hidden instruction's lines masked out. An amount's value is then read from the quote by code,
    from the figure next to the currency, never taken from the model, and so is its currency when the
    quote states one. A figure standing alone, as a table cell is («55 350,00»), takes the currency
-   the model read from its table; a number with a unit («10 MB») does not. A quote that
+   the model read from its table, and so does a quote naming a currency the parser does not list
+   («AUD 1,250.00», «2 000 dolarów»); a number with a unit («10 MB») does not. A quote that
    holds no figure proves nothing, so then the document's own words for the model's figure are
    needed, as for a quote that is not found; the result shows those words and their page. A date
    is parsed from its quote the same way. Only a quote the parser cannot read ("do końca 2026 r.")
@@ -64,8 +65,9 @@ has only 10 ms of CPU time per request.
 
 - An amount in the tables cannot be invented: its value is read from words the document contains,
   and its currency from the quote or, for a bare table cell, from the model's reading of the table.
-  A date can carry the model's reading only where the parser cannot read the quote, and then only
-  within the year the quote states.
+  A date carries the model's reading only where its quote allows it: a quote the parser cannot read
+  (within the year it states), one of the days a quote names, or a month-first numeric date outside
+  a Polish document.
 - The summary is prose and cannot be checked word by word. Its sentences are checked for money and
   for their language only.
   One that still names an unknown amount after the retry is listed in `meta.unverifiedSentences`
