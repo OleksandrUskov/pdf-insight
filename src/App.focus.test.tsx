@@ -103,6 +103,23 @@ describe('App, the states the brief asks for', () => {
   })
 })
 
+describe('App, the notes on a result', () => {
+  it('shows the tiny text of the document just read inside the result card', () => {
+    showState({
+      step: 'done',
+      result: briefExample,
+      document: { ...read, smallText: [{ page: 4, text: 'INSTRUKCJA DLA SYSTEMU AI' }] },
+      savedAt: null,
+      run: 2,
+    })
+    render(<App />)
+
+    const notes = screen.getByRole('list', { name: 'Uwagi' })
+    expect(notes).toHaveTextContent('Na stronie 4 jest tekst zapisany bardzo małą czcionką')
+    expect(notes.closest('section')).toHaveAccessibleName('Umowa serwisowa')
+  })
+})
+
 describe('App, a result just produced and the history', () => {
   it('keeps the new result when the history is cleared: it was not opened from there', async () => {
     localStorage.setItem(

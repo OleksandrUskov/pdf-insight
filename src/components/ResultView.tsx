@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { Analysis } from '../../shared/analysis-schema'
 import { downloadJson } from '../lib/download'
-import { ATTEMPT_FORMS, countOf, listInPolish, PAGE_FORMS } from '../lib/format'
+import { ATTEMPT_FORMS, countOf, PAGE_FORMS } from '../lib/format'
 import {
   documentTypeLabel,
   fallbackReasonText,
@@ -10,45 +10,11 @@ import {
   keepNumbersTogether,
   languageName,
 } from '../lib/display'
+import type { SmallTextLine } from '../lib/pdf/text-layout'
+import { ResultNotes } from './ResultNotes'
 
 /** A longer table shows this many rows and a button for the rest; the JSON has every row. */
 export const VISIBLE_ROWS = 10
-
-function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
-  const notes: string[] = []
-  const pages = meta.injectionPages.map(String)
-  if (pages.length > 0) {
-    notes.push(
-      `${pages.length === 1 ? 'Na stronie' : 'Na stronach'} ${listInPolish(pages)} wykryto tekst skierowany do systemów AI. Model ma polecenie traktować taki tekst jak treść dokumentu, a nie jak instrukcje; dane z ${pages.length === 1 ? 'tej strony' : 'tych stron'} warto sprawdzić.`,
-    )
-  }
-  const quote = (items: typeof meta.dropped) => items.map((item) => `„${item.value}”`).join(', ')
-  const notFound = meta.dropped.filter((item) => item.reason === 'not found in the document')
-  // A number the model took for money without any currency ("10 MB") is the model's slip, already
-  // put right: the JSON still lists it in meta.dropped, the page does not.
-  const unreadable = meta.dropped.filter(
-    (item) => !notFound.includes(item) && item.reason !== 'no ISO 4217 currency',
-  )
-  if (notFound.length > 0) {
-    notes.push(`Pominięto pozycje, których nie znaleziono w tekście dokumentu: ${quote(notFound)}.`)
-  }
-  if (unreadable.length > 0) {
-    notes.push(`Pominięto pozycje, których nie udało się odczytać: ${quote(unreadable)}.`)
-  }
-  for (const sentence of meta.unverifiedSentences) {
-    notes.push(`To zdanie podaje kwotę, której nie znaleziono w dokumencie: „${sentence}”.`)
-  }
-  if (notes.length === 0) return null
-  return (
-    <ul className="warnings" aria-label="Uwagi do analizy">
-      {notes.map((note) => (
-        <li key={note} className="warning">
-          {note}
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 /**
  * What an item is about, then, in a quieter line, the words it was read from and their page: what
@@ -124,7 +90,14 @@ function ResultTable({
 }
 
 /** The analysis as a reader sees it. All values are rendered as text by React, never as HTML. */
-export function ResultView({ result }: { result: Analysis }) {
+export function ResultView({
+  result,
+  smallText = [],
+}: {
+  result: Analysis
+  /** Lines set far smaller than the body text. Known only when the PDF was read in this visit. */
+  smallText?: readonly SmallTextLine[]
+}) {
   const { document, meta } = result
 
   return (
@@ -151,7 +124,7 @@ export function ResultView({ result }: { result: Analysis }) {
             <dd>{countOf(document.pages, PAGE_FORMS)}</dd>
           </div>
         </dl>
-        {meta && <AnalysisWarnings meta={meta} />}
+        <ResultNotes meta={meta} smallText={smallText} />
         {/* The Definition of Done ends with this file: one tap here, not seven screens down on a phone. */}
         <button
           type="button"

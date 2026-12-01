@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { DiagnosticsPanel } from './components/DiagnosticsPanel'
-import { DocumentWarnings } from './components/DocumentWarnings'
 import { HistoryList } from './components/HistoryList'
 import { JsonPreview } from './components/JsonPreview'
 import { PrivacyNotice } from './components/PrivacyNotice'
@@ -149,12 +148,7 @@ export function App() {
         {state.step === 'done' && (
           // A different result mounts afresh: no «Skopiowano» or open table carried over from the last.
           <Fragment key={state.run}>
-            <DocumentWarnings
-              pagesWithoutText={state.result.meta?.pagesWithoutText ?? []}
-              ocrPages={state.result.meta?.ocrPages ?? []}
-              smallText={state.document?.smallText ?? []}
-            />
-            <ResultView result={state.result} />
+            <ResultView result={state.result} smallText={state.document?.smallText ?? []} />
             <JsonPreview result={state.result} />
           </Fragment>
         )}

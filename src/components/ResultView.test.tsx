@@ -132,6 +132,29 @@ describe('ResultView', () => {
     )
   })
 
+  it('puts every note in one list inside the first card, under the title', () => {
+    render(
+      <ResultView
+        result={{
+          ...briefExample,
+          meta: {
+            ...meta,
+            ocrPages: [11],
+            injectionPages: [4],
+            dropped: [{ field: 'amounts', value: '1 PLN', reason: 'not found in the document' }],
+          },
+        }}
+        smallText={[{ page: 4, text: 'INSTRUKCJA DLA SYSTEMU AI' }]}
+      />,
+    )
+
+    const notes = screen.getByRole('list', { name: 'Uwagi' })
+    expect(screen.getAllByRole('list', { name: /^Uwagi/ })).toHaveLength(1)
+    expect(notes.closest('section')).toHaveAccessibleName(briefExample.document.title ?? '')
+    expect(within(notes).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(notes).getAllByText(/stronie 4/)).toHaveLength(1)
+  })
+
   it('counts the attempts the way Polish does', () => {
     const { rerender } = render(<ResultView result={{ ...briefExample, meta }} />)
     expect(screen.getByText(/1 próba,/)).toBeInTheDocument()
@@ -188,7 +211,7 @@ describe('ResultView', () => {
         }}
       />,
     )
-    const warnings = screen.getByRole('list', { name: 'Uwagi do analizy' })
+    const warnings = screen.getByRole('list', { name: 'Uwagi' })
 
     expect(warnings).toHaveTextContent(
       'To zdanie podaje kwotę, której nie znaleziono w dokumencie: „Wartość umowy wynosi 1 PLN.”',
