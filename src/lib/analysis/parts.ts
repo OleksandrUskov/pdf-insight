@@ -143,6 +143,7 @@ export function combineParts(
 
   const metas = [...parts.map((part) => part.meta), merge.meta]
   const reason = metas.find((item) => item.fallbackReason)?.fallbackReason
+  const retryReasons = [...new Set(metas.flatMap((item) => item.retryReasons ?? []))]
   const meta: AnalysisMeta = {
     // The weaker model is named whenever it answered for any part.
     provider: metas.some((item) => item.provider === 'workers-ai') ? 'workers-ai' : 'gemini',
@@ -153,6 +154,7 @@ export function combineParts(
     // The parts run at the same time, so the slowest of them and the merge make the wait.
     durationMs: Math.max(...parts.map((part) => part.meta.durationMs)) + merge.meta.durationMs,
     promptVersion: merge.meta.promptVersion,
+    ...(retryReasons.length > 0 ? { retryReasons } : {}),
   }
 
   return { extraction, meta }
