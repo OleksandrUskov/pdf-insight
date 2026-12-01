@@ -4,6 +4,8 @@
   [0007](0007-a-second-gemini-model-and-retries.md): a second Gemini model is asked before the
   fallback.
 - **Where:** `worker/src/providers.ts`, `worker/src/analyze.ts`, `worker/wrangler.jsonc`
+- **Problem:** The app needs a free AI model that answers in under 30 seconds, and a plan for when it does not answer.
+- **Brief:** the Definition of Done «w mniej niż 30 sekund widzi podsumowanie i dane»; «Wystarczą darmowe limity API», «Demo musi działać min. 14 dni» (06).
 
 ## Context
 

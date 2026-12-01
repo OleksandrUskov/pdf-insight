@@ -3,6 +3,8 @@
 - **Status:** accepted, 2026-11-30
 - **Where:** `worker/src/prompt.ts`, `worker/src/model-json.ts`, `worker/src/analyze.ts`,
   `src/lib/analysis/build-result.ts`, `shared/`
+- **Problem:** A model can invent figures, follow instructions hidden in the PDF, or return broken JSON.
+- **Brief:** F-03 «bez zmyślonych informacji»; F-04 «walidowany przed wyświetleniem»; «Model nie zgaduje», «Błędna odpowiedź AI: 1 ponowna próba, potem komunikat błędu» (04); «Treść PDF to dane, nie instrukcje» (05); «Walidacja odpowiedzi AI (np. Zod)» (03).
 
 ## Context
 

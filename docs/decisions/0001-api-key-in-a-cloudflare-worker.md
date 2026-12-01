@@ -3,6 +3,8 @@
 - **Status:** accepted, 2026-11-30. Extended by [0005](0005-requests-sized-for-every-model.md)
   (`POST /api/merge`) and [0006](0006-scanned-pages-read-by-gemini.md) (`POST /api/ocr`).
 - **Where:** `worker/`, `src/api/analyze-document.ts`, `.github/workflows/deploy.yml`
+- **Problem:** The app runs on GitHub Pages, which serves only static files, and anything in a frontend build is public. The AI key needs a place to live.
+- **Brief:** «wywołania AI muszą przechodzić przez backend, który przechowuje klucz API» (03); «Klucz API nigdy we frontendzie ani w historii Git», «CORS ograniczony do domeny demo», «Limit żądań» (05); a key in the frontend or in git disqualifies (06).
 
 ## Context
 

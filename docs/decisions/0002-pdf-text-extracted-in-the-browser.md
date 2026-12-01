@@ -3,6 +3,8 @@
 - **Status:** accepted, 2026-11-30. Changed by [0006](0006-scanned-pages-read-by-gemini.md): the
   images of up to five scanned pages are sent too, for OCR.
 - **Where:** `src/lib/pdf/`, `src/hooks/useDocumentAnalysis.ts`
+- **Problem:** The PDF has to be read somewhere: in the browser or on a server with little CPU time per request.
+- **Brief:** F-02 «Ekstrakcja treści z PDF z warstwą tekstową»; «Poprawna ścieżka do workera pdf.js» (03); «Informacja, że plik trafia do API AI» (05).
 
 ## Context
 
