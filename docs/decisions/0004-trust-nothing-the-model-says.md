@@ -1,4 +1,4 @@
-# 0004 — Nothing the model says is trusted: repair, validate, ground, retry once
+# 0004. Nothing the model says is trusted: repair, validate, ground, retry once
 
 - **Status:** accepted, 2026-11-30
 - **Where:** `worker/src/prompt.ts`, `worker/src/model-json.ts`, `worker/src/analyze.ts`,

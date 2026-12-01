@@ -1,4 +1,4 @@
-# 0007 — A second Gemini model before the fallback, and retries with jitter
+# 0007. A second Gemini model before the fallback, and retries with jitter
 
 - **Status:** accepted, 2026-11-30. Replaces the single retry of
   [0005](0005-requests-sized-for-every-model.md), and puts a second Gemini model between the two
@@ -12,7 +12,7 @@
 
 Gemini sometimes answers **503 ServiceUnavailable**: the model is overloaded, the quota is not the
 cause. Google's dashboard showed two such errors among the day's first 19 requests on 30.11. Each
-one sent the request to Llama on Workers AI, which answers in 23–38 s instead of about 13, lists
+one sent the request to Llama on Workers AI, which answers in 23 to 38 s instead of about 13, lists
 fewer amounts and dates, and has a small daily allocation. One retry after a fixed 2 s
 ([0005](0005-requests-sized-for-every-model.md)) helped only when the overload passed within those
 2 s.
@@ -71,7 +71,7 @@ because each one spends the fallback's daily allocation).
 ## Consequences
 
 - An overload of the primary model now costs a pause of at most 3 s and one more call, or a switch
-  to the second model (11.2 s on the contract), instead of the 23–38 s of the fallback.
+  to the second model (11.2 s on the contract), instead of the 23 to 38 s of the fallback.
 - Both Gemini models answered 503 together once on 30.11, so the fallback stays in the chain.
 - OCR uses the same Gemini chain, without the fallback ([0006](0006-scanned-pages-read-by-gemini.md)).
 - The Worker passes up to 12 requests a minute to whichever model is answering, so a new backup
