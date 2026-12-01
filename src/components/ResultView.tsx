@@ -19,22 +19,18 @@ function AnalysisWarnings({ meta }: { meta: NonNullable<Analysis['meta']> }) {
   const pages = meta.injectionPages.map(String)
   if (pages.length > 0) {
     notes.push(
-      `${pages.length === 1 ? 'Na stronie' : 'Na stronach'} ${listInPolish(pages)} wykryto tekst skierowany do systemów AI. Potraktowano go jak treść dokumentu, a zawartych w nim poleceń nie wykonano.`,
+      `${pages.length === 1 ? 'Na stronie' : 'Na stronach'} ${listInPolish(pages)} wykryto tekst skierowany do systemów AI. Model ma polecenie traktować taki tekst jak treść dokumentu, a nie jak instrukcje; dane z ${pages.length === 1 ? 'tej strony' : 'tych stron'} warto sprawdzić.`,
     )
   }
   const quote = (items: typeof meta.dropped) => items.map((item) => `„${item.value}”`).join(', ')
   const notFound = meta.dropped.filter((item) => item.reason === 'not found in the document')
-  const withoutCurrency = meta.dropped.filter((item) => item.reason === 'no ISO 4217 currency')
+  // A number the model took for money without any currency ("10 MB") is the model's slip, already
+  // put right: the JSON still lists it in meta.dropped, the page does not.
   const unreadable = meta.dropped.filter(
-    (item) => !notFound.includes(item) && !withoutCurrency.includes(item),
+    (item) => !notFound.includes(item) && item.reason !== 'no ISO 4217 currency',
   )
   if (notFound.length > 0) {
     notes.push(`Pominięto pozycje, których nie znaleziono w tekście dokumentu: ${quote(notFound)}.`)
-  }
-  if (withoutCurrency.length > 0) {
-    notes.push(
-      `Pominięto liczby, które model uznał za kwoty, choć nie mają waluty: ${quote(withoutCurrency)}.`,
-    )
   }
   if (unreadable.length > 0) {
     notes.push(`Pominięto pozycje, których nie udało się odczytać: ${quote(unreadable)}.`)

@@ -47,6 +47,21 @@ describe('App, keyboard focus during an analysis', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Umowa serwisowa' })).toHaveFocus()
   })
 
+  it('brings the new result to the top of the screen, so its summary is on the first screen', () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    showState({ step: 'idle' })
+    const { rerender } = render(<App />)
+
+    showState({ step: 'done', result: briefExample, document: read, savedAt: null, run: 2 })
+    rerender(<App />)
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Umowa serwisowa' })
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' })
+    expect(scrolled.mock.contexts).toContain(heading)
+    expect(heading).toHaveFocus()
+    scrolled.mockRestore()
+  })
+
   it('lands on the error, where the retry button is, and the button analyses again', async () => {
     showState({ step: 'analyzing', document: read, progress: null })
     const { rerender } = render(<App />)

@@ -39,6 +39,16 @@ function statusText(state: AnalysisState): string {
   }
 }
 
+/**
+ * Takes the reader to the result: its heading at the top of the screen, so that the summary under
+ * it is on the first screen, and keyboard focus on the heading.
+ */
+function showResultHeading() {
+  const heading = document.getElementById('result-title')
+  heading?.focus({ preventScroll: true })
+  heading?.scrollIntoView({ block: 'start' })
+}
+
 /** Whether keyboard focus is nowhere useful: on the page itself, or on a control just disabled. */
 function focusLost(): boolean {
   const focused = document.activeElement
@@ -76,7 +86,7 @@ export function App() {
   // reader users are taken to the status, then to the new result or to the error.
   useEffect(() => {
     if (busy && focusLost()) statusRef.current?.focus()
-    if (freshResult) document.getElementById('result-title')?.focus()
+    if (freshResult) showResultHeading()
     if (state.step === 'error') alertRef.current?.focus()
   }, [busy, freshResult, state.step])
 
@@ -149,7 +159,7 @@ export function App() {
             flushSync(() => {
               showSaved(entry)
             })
-            document.getElementById('result-title')?.focus()
+            showResultHeading()
           }}
           onRemove={history.remove}
           onClear={history.clear}
