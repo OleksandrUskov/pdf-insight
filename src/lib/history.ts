@@ -85,9 +85,11 @@ export function readHistory(storage: HistoryStorage): HistoryEntry[] {
 
 /**
  * Saves the list; when the browser's quota is full, the oldest entries give way. When even the
- * newest alone does not fit, what is stored stays as it was: a failed write changes nothing.
+ * newest alone does not fit, what is stored stays as it was: a failed write changes nothing. An
+ * empty list, left when the last entry is removed, clears what is stored.
  */
 function writeHistory(storage: HistoryStorage, entries: HistoryEntry[]): HistoryEntry[] {
+  if (entries.length === 0) return clearHistory(storage)
   for (let kept = entries; kept.length > 0; kept = kept.slice(0, -1)) {
     try {
       storage.setItem(HISTORY_KEY, JSON.stringify({ version: 1, entries: kept }))

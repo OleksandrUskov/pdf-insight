@@ -90,6 +90,19 @@ describe('dayMentions', () => {
 
     expect(dayMentions(text).size).toBe(0)
   })
+
+  it('finds a day in each written form parseDate reads', () => {
+    const days = dayMentions(
+      'the 15th day of April, 2027; od 1. maja 2027 r.; do 31-go marca 2028 r.; 12th of March, 2026',
+    )
+
+    expect(Object.fromEntries(days)).toEqual({
+      '2027-04-15': '15th day of April, 2027',
+      '2027-05-01': '1. maja 2027 r.',
+      '2028-03-31': '31-go marca 2028 r.',
+      '2026-03-12': '12th of March, 2026',
+    })
+  })
 })
 
 describe('Polish months and quarters', () => {

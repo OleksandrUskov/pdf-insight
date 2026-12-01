@@ -4,6 +4,7 @@ import {
   isBareFigure,
   moneyGrounded,
   moneyMentions,
+  namesCurrency,
   normalizeCurrency,
   parseAmount,
 } from './money'
@@ -156,6 +157,30 @@ describe('a currency written before an amount', () => {
       new Set(['320000|PLN', '640000|PLN']),
     )
   })
+
+  it('reads a footnote mark that pdf.js joins onto «zł» as a mark, not as an amount', () => {
+    expect(moneyMentions('wynagrodzenie 12 500,00 zł1\nnetto; kara 500,00 zł2 za dzień')).toEqual(
+      new Set(['1250000|PLN', '50000|PLN']),
+    )
+  })
+})
+
+describe('namesCurrency', () => {
+  it('finds the currency the model gave in the quote itself, by its code or by a word', () => {
+    expect(namesCurrency('AUD 1,250.00', 'AUD')).toBe(true)
+    expect(namesCurrency('5 000,00 SEK', 'SEK')).toBe(true)
+    expect(namesCurrency('2 000 dolarów', 'USD')).toBe(true)
+    expect(namesCurrency('2,000 dollars', 'CAD')).toBe(true)
+    expect(namesCurrency('1 200 franków', 'CHF')).toBe(true)
+  })
+
+  it('does not take another currency, a unit or a code inside a word for that currency', () => {
+    expect(namesCurrency('5 000,00 SEK', 'NOK')).toBe(false)
+    expect(namesCurrency('2 000 dolarów', 'GBP')).toBe(false)
+    expect(namesCurrency('10 MB', 'PLN')).toBe(false)
+    expect(namesCurrency('12 BAUDS', 'AUD')).toBe(false)
+    expect(namesCurrency('10 MB', 'MB')).toBe(false)
+  })
 })
 
 describe('a long run of digit groups', () => {
@@ -172,6 +197,22 @@ describe('bareFigures and moneyGrounded', () => {
     expect(
       bareFigures('Razem 55 350,00 23% 12 730,50; 12,50%; data 12.03.2026; 1 sztuka; rok 2026'),
     ).toEqual(new Set([5_535_000, 1_273_050]))
+  })
+
+  it('take no figure with a currency or a unit next to it: such a figure is no bare cell', () => {
+    expect(
+      bareFigures(
+        'Licencja 1,00 szt. 4 500,00 4 500,00 23% 5 535,00\n' +
+          'Wdrożenie 8,00 godz. 240,00\n' +
+          'Kaucja EUR 12 500,00; czynsz 3 400,00 zł; prowizja 2,50 %; zwrot €1 250,00',
+      ),
+    ).toEqual(new Set([450_000, 553_500, 24_000]))
+  })
+
+  it('take a figure that a line break splits as one figure, as amountMentions does', () => {
+    expect(bareFigures('Razem netto 55\n350,00 23% 12 730,50')).toEqual(
+      new Set([5_535_000, 1_273_050]),
+    )
   })
 
   it('ground a prose amount stated next to a currency or as a bare figure, and nothing else', () => {

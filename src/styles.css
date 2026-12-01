@@ -225,11 +225,18 @@ h3 {
 
 /* Cards */
 .card {
-  padding: calc(var(--space) * 1.25);
+  padding: var(--space);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
+}
+
+/* More room inside a card only where the screen has it: on a 360 px phone the tables need it. */
+@media (min-width: 30rem) {
+  .card {
+    padding: calc(var(--space) * 1.25);
+  }
 }
 
 /* A short accent bar marks each section heading. */
@@ -251,6 +258,8 @@ section[aria-labelledby='result-title'] {
   font-size: 1.5rem;
   letter-spacing: -0.01em;
   border-left: 0;
+  /* Brought to the top of the screen after an analysis: the whole card stays in view above it. */
+  scroll-margin-top: 2.5rem;
 }
 
 #result-title:focus-visible {
@@ -286,17 +295,6 @@ section[aria-labelledby='result-title'] {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .status--busy::before {
-    animation: none;
-  }
-
-  .button,
-  .upload-zone {
-    transition: none;
   }
 }
 
@@ -457,10 +455,18 @@ tbody tr:nth-child(even) {
   white-space: nowrap;
 }
 
-/* The amount or the date of a row: the figure a reader scans the column for. */
-td.nowrap {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+/* A long word in the description column may break, so a table always fits its card at 360 px. */
+td:not(.nowrap) {
+  overflow-wrap: anywhere;
+}
+
+/* The amount or the date of a row: the figure a reader scans the column for. Bold, with digits of
+   one width, only on a wider screen: on a 360 px phone «12 października 2026» must fit its card. */
+@media (min-width: 30rem) {
+  td.nowrap {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Under what an amount or a date is about: the words it was read from, then its page. */
@@ -600,4 +606,16 @@ td.nowrap {
   margin: 0;
   padding-top: 0.75rem;
   border-top: 1px solid var(--color-border);
+}
+
+/* Last in the file, so that it wins over every animation and transition above it. */
+@media (prefers-reduced-motion: reduce) {
+  .status--busy::before {
+    animation: none;
+  }
+
+  .button,
+  .upload-zone {
+    transition: none;
+  }
 }

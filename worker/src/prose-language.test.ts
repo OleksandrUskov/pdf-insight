@@ -40,4 +40,23 @@ describe('proseInOtherLanguage', () => {
   it('does not judge a language it does not know', () => {
     expect(proseInOtherLanguage(['The agreement is signed by both parties.'], 'de')).toBeNull()
   })
+
+  it('takes a language code that names a property of every object for an unknown language', () => {
+    for (const code of ['constructor', '__proto__', 'toString']) {
+      expect(proseInOtherLanguage(['The agreement is signed by both parties.'], code)).toBeNull()
+    }
+  })
+
+  it('leaves titles in quotation marks out: a Polish programme of English talks is Polish', () => {
+    expect(
+      proseInOtherLanguage(
+        [
+          'Dokument to program konferencji „The Future of Work 2026”, która odbędzie się 14 maja 2026 r.',
+          'Program obejmuje wystąpienia „Leadership in the Age of AI”, „The State of the Cloud in Europe” oraz „Data as a Product”.',
+          'Udział w konferencji kosztuje 1 200,00 zł netto za osobę.',
+        ],
+        'pl',
+      ),
+    ).toBeNull()
+  })
 })

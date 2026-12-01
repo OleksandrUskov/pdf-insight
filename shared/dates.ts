@@ -167,11 +167,14 @@ export function parseDate(phrase: string): ParsedDate | null {
   return null
 }
 
-/** The ways a text writes one calendar day, in the forms parseDate reads. */
+/**
+ * The ways a text writes one calendar day, in every form parseDate reads: a form missing here is
+ * a day that readDate cannot find in a quote naming two of them.
+ */
 const DAY_PHRASES = [
   /\d{4}-\d{2}-\d{2}/gu,
   /(?<!\d)\d{1,2}[./-]\d{1,2}[./-]\d{4}(?!\d)/gu,
-  /(?<!\d)\d{1,2}(?:st|nd|rd|th)?\s\p{L}+\.?\s\d{4}(?:\sr\.)?/gu,
+  /(?<!\d)\d{1,2}(?:st|nd|rd|th|-go)?\.?\s(?:(?:day\s)?of\s)?\p{L}+\.?,?\s\d{4}(?:\sr\.)?/gu,
   /\p{L}+\.?\s\d{1,2}(?:st|nd|rd|th)?,?\s\d{4}/gu,
 ]
 

@@ -242,6 +242,18 @@ describe('combineParts', () => {
 
     expect(withFallback.meta.fallbackReason).toBe('quota')
   })
+
+  it('says why any part or the merge was sent back, each reason once', () => {
+    const retried = combineParts(
+      [
+        answer({}, { attempts: 2, retryReasons: ['language'] }),
+        answer({}, { attempts: 2, retryReasons: ['money', 'language'] }),
+      ],
+      { ...merge, meta: { ...merge.meta, attempts: 2, retryReasons: ['date-word'] } },
+    )
+
+    expect(retried.meta.retryReasons).toEqual(['language', 'money', 'date-word'])
+  })
 })
 
 describe('mainLanguage', () => {

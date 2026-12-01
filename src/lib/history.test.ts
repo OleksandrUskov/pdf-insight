@@ -158,6 +158,14 @@ describe('history', () => {
     expect(storage.items.has(HISTORY_KEY)).toBe(false)
   })
 
+  it('removes the only entry, so nothing is left listed or stored', () => {
+    const storage = new FakeStorage()
+    addToHistory(storage, analysisOf('a.pdf'), 'text a', minute(1), 'a')
+
+    expect(removeFromHistory(storage, 'a')).toEqual([])
+    expect(readHistory(storage)).toEqual([])
+  })
+
   it('ignores saved data that is not JSON or not in the expected shape', () => {
     const storage = new FakeStorage()
 

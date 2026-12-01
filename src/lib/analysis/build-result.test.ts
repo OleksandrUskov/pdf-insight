@@ -477,7 +477,9 @@ describe('buildResult, what the final review found', () => {
         pageNumber: 1,
         text: `Plik może mieć najwyżej 10 MB, a ekran 360 px.
 Kapitał zakładowy: 1 200 000,00 zł. Kara za opóźnienie: 50 000,00 zł.
-Wynagrodzenie wynosi 12 500,00 zł netto.`,
+Wynagrodzenie wynosi 12 500,00 zł netto.
+Płatność: AUD 1,250.00, 5 000,00 SEK albo 2 000 dolarów.
+Licencja 1,00 szt. 4 500,00 4 500,00. Kaucja 7 300,00 EUR.`,
         source: 'text',
       },
       {
@@ -524,6 +526,45 @@ Razem netto 55 350,00 23% 12 730,50`,
     ).toEqual(['10 MB', '360 px'])
   })
 
+  it('gives the model’s currency to a quote that names it, by its code or by a word', () => {
+    const built = build([
+      amount('AUD 1,250.00', 1250, 1, 'AUD'),
+      amount('5 000,00 SEK', 5000, 1, 'SEK'),
+      amount('2 000 dolarów', 2000, 1, 'USD'),
+      amount('5 000,00 SEK', 5000, 1, 'NOK'),
+    ])
+
+    expect(built.amounts.map(({ value, currency }) => `${String(value)} ${currency}`)).toEqual([
+      '1250 AUD',
+      '5000 SEK',
+      '2000 USD',
+    ])
+  })
+
+  it('checks prose money against bare cells only, never a quantity or a figure in another currency', () => {
+    const built = buildResult(
+      {
+        ...response,
+        extraction: {
+          ...extraction,
+          summarySentences: [
+            'Wartość faktury wynosi 1 PLN.',
+            'Kaucja wynosi 7 300,00 zł.',
+            'Razem netto 55 350,00 zł.',
+          ],
+          keyPoints: ['Punkt pierwszy', 'Punkt drugi', 'Punkt trzeci'],
+        },
+      },
+      read,
+      new Date('2026-11-30T16:00:00Z'),
+    )
+
+    expect(built.meta?.unverifiedSentences).toEqual([
+      'Wartość faktury wynosi 1 PLN.',
+      'Kaucja wynosi 7 300,00 zł.',
+    ])
+  })
+
   it('lists amounts page by page in reading order, not where a shorter figure hides in a longer one', () => {
     const built = build([
       amount('200 000,00 zł', 200_000, 2),
@@ -548,6 +589,8 @@ describe('buildResult, dates and prose the final review found', () => {
         pageNumber: 1,
         text: `INVOICE #1042 Invoice Date: 03/12/2026 Due Date: 04/11/2026
 Start etapu E2: 04.05.2026. Okres: od 1 kwietnia 2027 r. do 31 marca 2028 r.
+Term: from the 1st day of April, 2027 to the 31st day of March, 2028.
+Najem: od 1. kwietnia 2027 r. do 31. marca 2028 r., dzierżawa: od 1-go kwietnia 2027 r. do 31-go marca 2028 r.
 Faktura zaliczkowa: Razem 55 350,00 23% 12 730,50 68 080,50. Do zapłaty: 68 080,50 zł.`,
         source: 'text',
       },

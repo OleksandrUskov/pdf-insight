@@ -120,10 +120,16 @@ describe('ResultView', () => {
     const { rerender } = render(
       <ResultView result={{ ...briefExample, meta: { ...meta, injectionPages: [4] } }} />,
     )
-    expect(screen.getByText(/^Na stronie 4 wykryto/)).toBeInTheDocument()
+    expect(screen.getByText(/^Na stronie 4 wykryto/)).toHaveTextContent(
+      'dane z tej strony warto sprawdzić',
+    )
+    // The app cannot know what the model did with the text, so the note does not claim it.
+    expect(screen.queryByText(/nie wykonano/)).not.toBeInTheDocument()
 
     rerender(<ResultView result={{ ...briefExample, meta: { ...meta, injectionPages: [4, 7] } }} />)
-    expect(screen.getByText(/^Na stronach 4 i 7 wykryto/)).toBeInTheDocument()
+    expect(screen.getByText(/^Na stronach 4 i 7 wykryto/)).toHaveTextContent(
+      'dane z tych stron warto sprawdzić',
+    )
   })
 
   it('counts the attempts the way Polish does', () => {
@@ -189,9 +195,8 @@ describe('ResultView', () => {
     )
     expect(warnings).toHaveTextContent('nie znaleziono w tekście dokumentu: „99 000 zł”')
     expect(warnings).toHaveTextContent('nie udało się odczytać: „wkrótce”')
-    expect(warnings).toHaveTextContent(
-      'Pominięto liczby, które model uznał za kwoty, choć nie mają waluty: „10 MB”',
-    )
+    // The model's slip with no currency is put right silently; the JSON still lists it.
+    expect(warnings).not.toHaveTextContent('10 MB')
   })
 
   it('keeps a number and its currency on one line in the summary and the key points', () => {

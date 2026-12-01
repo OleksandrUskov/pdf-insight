@@ -61,6 +61,21 @@ function fakeModel(
 const json = (value: unknown) => JSON.stringify(value)
 
 describe('analyzeDocument', () => {
+  it('names the document tag anew for every request, so a document cannot guess and close it', async () => {
+    const gemini = fakeModel('gemini', [json(valid), json(valid)])
+    const providers = { primary: gemini.provider, fallback: fakeModel('workers-ai', []).provider }
+
+    await analyzeDocument(request(), providers)
+    await analyzeDocument(request(), providers)
+
+    const tags = gemini.prompts.map(
+      (prompt) => /<document_(\w+)>/.exec(prompt.parts.join('\n'))?.[1],
+    )
+    expect(tags[0]).toMatch(/^\w{8}$/)
+    expect(tags[1]).toMatch(/^\w{8}$/)
+    expect(tags[0]).not.toBe(tags[1])
+  })
+
   it('accepts a valid first answer from Gemini', async () => {
     const gemini = fakeModel('gemini', [json(valid)])
     const workersAi = fakeModel('workers-ai', [])

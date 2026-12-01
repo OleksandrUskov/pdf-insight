@@ -30,4 +30,13 @@ describe('extractionSchema', () => {
   ])('refuses %s', (_, changes) => {
     expect(extractionSchema.safeParse({ ...valid, ...changes }).success).toBe(false)
   })
+
+  it('takes a summary of 3 to 5 sentences only, as F-03 asks', () => {
+    const sentences = (count: number) =>
+      Array.from({ length: count }, (_, index) => `Zdanie ${String(index + 1)}.`)
+    const accepts = (count: number) =>
+      extractionSchema.safeParse({ ...valid, summarySentences: sentences(count) }).success
+
+    expect([2, 3, 4, 5, 6].map(accepts)).toEqual([false, true, true, true, false])
+  })
 })

@@ -119,6 +119,35 @@ export function isBareFigure(quote: string): boolean {
   )
 }
 
+/**
+ * Currency words this module does not read as one currency, with the codes each may stand for:
+ * "dollars" is USD, AUD or CAD, and the model says which.
+ */
+const CURRENCY_WORDS: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/^(dolar|dollar)/u, ['USD', 'AUD', 'CAD', 'NZD', 'SGD', 'HKD']],
+  [/^(funt|pound)/u, ['GBP']],
+  [/^(frank|franc)/u, ['CHF']],
+  [/^(koron|korun|kron)/u, ['CZK', 'SEK', 'NOK', 'DKK', 'ISK']],
+  [/^forint/u, ['HUF']],
+  [/^(hrywn|hryvn)/u, ['UAH']],
+  [/^(jen|jeny|jenów|yen)$/u, ['JPY']],
+]
+
+/**
+ * Does the quote itself name the currency the model gave it, by its code ("AUD 1,250.00",
+ * "5 000,00 SEK") or by a word ("2 000 dolarów")? Then the model only says which currency the
+ * quote means. A number with a unit ("10 MB") names none.
+ */
+export function namesCurrency(quote: string, currency: string): boolean {
+  const code = normalizeCurrency(currency)
+  if (!code) return false
+  if (new RegExp(String.raw`(?<!\p{L})${code}(?!\p{L})`, 'u').test(quote)) return true
+  const words = quote.toLowerCase().match(/\p{L}+/gu) ?? []
+  return words.some((word) =>
+    CURRENCY_WORDS.some(([pattern, codes]) => pattern.test(word) && codes.includes(code)),
+  )
+}
+
 /** How two amounts are compared: the value in cents and the currency code, as in "1250000|PLN". */
 export function moneyKey(value: number, currency: string): string {
   return `${String(toCents(value))}|${currency}`
@@ -130,8 +159,10 @@ export function moneyKey(value: number, currency: string): string {
  * still the document's if its key is here, and these are the document's words for it.
  */
 export function amountMentions(text: string): Map<string, string> {
+  // A symbol runs straight into the next amount («25 $150.00»), so no digit may follow it. After a
+  // word or a code a digit is a footnote mark that pdf.js joins on («12 500,00 zł1»).
   const pattern = new RegExp(
-    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})(?!\d)|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d/])`,
+    String.raw`(?<![\d,.])(${NUMBER})\s?(${MULTIPLIER})?\s?(?:netto\s|brutto\s)?(${CURRENCY})(?!\p{L})(?!(?<=[$€£])\d)|(${CURRENCY})\s?(${NUMBER})(?:\s?(${MULTIPLIER}))?(?![\d/])`,
     'giu',
   )
   const found = new Map<string, string>()
@@ -152,15 +183,29 @@ export function moneyMentions(text: string): Set<string> {
   return new Set(amountMentions(text).keys())
 }
 
+/** Units a quantity column writes after its figure: "1,00 szt.", "8,00 godz.", "120,00 m²". */
+const QUANTITY_UNIT = String.raw`(?:szt|godz|kpl|usł|op|h|kg|km|mb|m2|m²)(?![\p{L}\p{N}])`
+
 /**
  * Figures shaped like money but written without a currency, as table cells are ("55 350,00"), by
  * their value in cents. Only figures with two decimals count: a bare "1" or "2026" is no amount,
- * and a date such as 12.03.2026 is not read as 12,03.
+ * and a date such as 12.03.2026 is not read as 12,03. A figure with a currency next to it is no
+ * bare cell, and neither is a quantity with its unit («1,00 szt.»): neither may ground prose money.
  */
 export function bareFigures(text: string): Set<number> {
   const pattern = /(?<![\d,.])\d{1,3}(?:[ .,]\d{3}){0,5}[,.]\d{2}(?![\d%]|[.,]\d)/gu
+  const currencyBefore = new RegExp(String.raw`(?<!\p{L})${CURRENCY} ?$`, 'iu')
+  const currencyOrUnitAfter = new RegExp(
+    String.raw`^ ?(?:${CURRENCY}(?!\p{L})|%|${QUANTITY_UNIT})`,
+    'iu',
+  )
+  // Read like amountMentions reads: a figure that a line break splits ("13\n100,00") is one figure.
+  const flat = collapseSpaces(text)
   const found = new Set<number>()
-  for (const [figure] of collapseSpaces(text).matchAll(pattern)) {
+  for (const { 0: figure, index } of flat.matchAll(pattern)) {
+    const before = flat.slice(Math.max(0, index - 10), index)
+    const after = flat.slice(index + figure.length, index + figure.length + 10)
+    if (currencyBefore.test(before) || currencyOrUnitAfter.test(after)) continue
     found.add(toCents(toNumber(figure)))
   }
   return found

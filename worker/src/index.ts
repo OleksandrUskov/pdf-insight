@@ -203,8 +203,9 @@ async function handle(
   if (parsed === 'too-long') return fail('PAYLOAD_TOO_LARGE', 413)
   if (parsed === 'invalid') return fail('BAD_REQUEST', 400)
   if (parsed.simulate === 'rate-limited') return fail('RATE_LIMITED', 429, { 'Retry-After': '60' })
-  // The shared minute is spent only on a request about to reach a model: one refused above, as
-  // junk or as too long, takes nothing from the other visitors.
+  // The shared minute is spent only by a valid request: one refused above, as junk or as too long,
+  // takes nothing from the other visitors. A «Gemini niedostępne» run refused below by its daily
+  // cap, or by an unreadable counter, has spent it already.
   if (!(await env.GLOBAL_LIMITER.limit({ key: 'all' })).success)
     return fail('BUSY', 503, { 'Retry-After': '60' })
   if (parsed.simulate === 'gemini-down') {
