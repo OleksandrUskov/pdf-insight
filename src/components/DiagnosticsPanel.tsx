@@ -138,11 +138,12 @@ export function DiagnosticsPanel({ state, canRun, busy, onRun }: Props) {
     <details className="card diagnostics">
       <summary>Diagnostyka dla sprawdzających: symulacja błędów</summary>
       <p className="card__note">
-        Panel jest w demo celowo: pozwala sprawdzić obsługę błędów bez psucia własnego połączenia.
+        Ten panel celowo zostawiono w wersji demo: pozwala sprawdzić obsługę błędów bez odłączania
+        internetu.
       </p>
       <p className="card__note">
-        Analizuje jeszcze raz wczytany dokument, z jedną włączoną usterką. Usterki serwera działają
-        na prawdziwej odpowiedzi modelu.
+        Ponownie analizuje wczytany dokument, symulując jeden błąd. Błędy po stronie serwera są
+        nakładane na prawdziwą odpowiedź modelu.
       </p>
       {!canRun && (
         <p className="card__note">Najpierw wgraj plik PDF: symulacja korzysta z jego tekstu.</p>
