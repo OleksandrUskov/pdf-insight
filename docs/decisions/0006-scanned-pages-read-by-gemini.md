@@ -5,6 +5,8 @@
 - **Where:** `src/lib/pdf/page-image.ts`, `src/lib/pdf/extract-text.ts`,
   `src/api/analyze-document.ts` (`recognizeScans`), `worker/src/index.ts` (`/api/ocr`),
   `worker/src/prompt.ts` (`OCR_PROMPT`), `worker/src/analyze.ts` (`recognizePage`)
+- **Problem:** A scanned page has no text layer, so pdf.js finds nothing to send.
+- **Brief:** F-10 «Obsługa skanów bez warstwy tekstowej».
 
 ## Context
 

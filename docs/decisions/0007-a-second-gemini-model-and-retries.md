@@ -5,6 +5,8 @@
   providers of [0003](0003-gemini-with-a-measured-fallback.md).
 - **Where:** `worker/src/analyze.ts` (`generate`, `askWithRetries`, `retryDelay`),
   `worker/src/providers.ts` (`retryAfterMs`), `worker/wrangler.jsonc` (`GEMINI_BACKUP_MODELS`)
+- **Problem:** Gemini sometimes answers 503 when overloaded, and the fallback model is too slow for the 30-second target.
+- **Brief:** the Definition of Done «w mniej niż 30 sekund»; «Demo musi działać min. 14 dni» (06).
 
 ## Context
 

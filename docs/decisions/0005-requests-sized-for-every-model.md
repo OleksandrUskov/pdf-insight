@@ -4,6 +4,8 @@
   [0007](0007-a-second-gemini-model-and-retries.md).
 - **Where:** `shared/api.ts` (the sizes), `src/lib/analysis/parts.ts`, `src/api/analyze-document.ts`,
   `worker/src/analyze.ts`, `worker/src/request-budget.test.ts`
+- **Problem:** A long document does not fit into one request to every model, and the fallback has the smallest window.
+- **Brief:** F-08 «Dzielenie tekstu na fragmenty i łączenie wyników».
 
 ## Context
 
