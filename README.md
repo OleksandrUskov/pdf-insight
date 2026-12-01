@@ -8,7 +8,8 @@ be downloaded as JSON.
 
 **Live demo: https://oleksandruskov.github.io/pdf-insight/**
 
-The 12-page test contract from the brief takes 10–16 seconds, including its scanned page.
+A document usually takes 5–20 seconds; the 12-page test contract from the brief, with its scanned
+page, takes 10–20.
 
 **Contents:** [What you get](#what-you-get) · [How it works](#how-it-works) ·
 [The brief's requirements](#the-briefs-requirements) · [Where to read the code](#where-to-read-the-code) ·
