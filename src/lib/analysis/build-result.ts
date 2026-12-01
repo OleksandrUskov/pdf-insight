@@ -9,6 +9,7 @@ import {
   moneyGrounded,
   moneyKey,
   moneyMentions,
+  namesCurrency,
   normalizeCurrency,
   parseAmount,
 } from '../../../shared/money'
@@ -220,10 +221,14 @@ export function buildResult(
       return []
     }
     const parsed = amountIn(source)
-    // A quote with no currency of its own takes the one the model read from its table, but only
-    // when it is a figure standing alone, as a table cell is: "10 MB" or "360 px" is not money.
+    // A quote with no currency the parser knows takes the model's, but only when it is a figure
+    // standing alone, as a table cell is, or names that currency itself ("AUD 1,250.00", "2 000
+    // dolarów"): "10 MB" or "360 px" is not money.
     const currency =
-      parsed?.currency ?? (isBareFigure(source) ? normalizeCurrency(amount.currency) : null)
+      parsed?.currency ??
+      (isBareFigure(source) || namesCurrency(source, amount.currency)
+        ? normalizeCurrency(amount.currency)
+        : null)
     if (!parsed || !currency) {
       drop('amounts', amount.source, 'no ISO 4217 currency')
       return []
