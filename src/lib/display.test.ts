@@ -8,8 +8,14 @@ describe('keepNumbersTogether', () => {
   })
 
   it('leaves words, years and small numbers as they are', () => {
-    expect(keepNumbersTogether('Etap 2 trwa 120 dni od 1 kwietnia 2026 r.')).toBe(
-      'Etap 2 trwa 120 dni od 1 kwietnia 2026 r.',
+    expect(keepNumbersTogether('Etap 2 trwa 120 dni od 1 kwietnia 2026 roku.')).toBe(
+      'Etap 2 trwa 120 dni od 1 kwietnia 2026 roku.',
+    )
+  })
+
+  it('keeps a year and «r.» on one line', () => {
+    expect(keepNumbersTogether('Etap 2 trwa od 1 kwietnia 2026 r., a etap 3 do 2027 r.')).toBe(
+      'Etap 2 trwa od 1 kwietnia 2026\u00a0r., a etap 3 do 2027\u00a0r.',
     )
   })
 })
