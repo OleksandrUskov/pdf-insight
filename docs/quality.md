@@ -22,8 +22,9 @@ included.
   annex: the monthly fee rises from 12 300 to 13 100 PLN from 1 April 2027, the users from 120 to 135.
 - **Amounts:** 26–65 per run, each grounded in the text, table cells without a currency included.
 
-Before the fixes of the final review, three of seven runs took 28.8–29.7 s: the summary named
-amounts the contract gives only as bare table cells («55 350,00»), the money check rejected them as
+Before the fixes of the final review, three of seven runs needed a second answer: 28.8 and 29.0 s
+from upload, and 26.5 s for a re-analysis that skipped reading and OCR. The summary named amounts
+the contract gives only as bare table cells («55 350,00»), the money check rejected them as
 invented, and the model answered a second time. One of those seven runs also wrote the summary in
 English. Both are checked now; `meta.retryReasons` says why a second answer was asked for.
 

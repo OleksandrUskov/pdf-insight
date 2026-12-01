@@ -1,4 +1,4 @@
-# 0005 — Every request fits every model; long documents go in parts
+# 0005 — Every first attempt fits every model; long documents go in parts
 
 - **Status:** accepted, 2026-11-30. Its single retry of Gemini is replaced by
   [0007](0007-a-second-gemini-model-and-retries.md).
