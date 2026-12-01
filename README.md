@@ -90,8 +90,8 @@ More detail: [measured quality](docs/quality.md) · [design decisions](docs/deci
   everyone together, can send per minute.
 - The PDF's text is treated as data. The model is told to report instructions found in it instead
   of following them, and the browser flags text hidden in a tiny font.
-- The model's answer is validated in the Worker and again in the browser, and shown as plain text,
-  never as HTML.
+- The model's answer is validated in the Worker and again in the browser. The page shows it as
+  plain text.
 - Before upload, the page says that the text goes to an AI service.
 
 ## Run it locally
