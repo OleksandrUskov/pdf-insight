@@ -87,6 +87,35 @@ describe('App', () => {
     expect(screen.getByLabelText(/Przeciągnij plik PDF tutaj/)).toHaveFocus()
   })
 
+  it('closes a saved result when its entry is removed, or when the history is cleared', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: umowa.pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: umowa.pdf' }))
+    expect(screen.queryByRole('heading', { name: 'Umowa serwisowa' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).not.toHaveTextContent('Wynik z historii')
+    expect(screen.getByRole('heading', { name: 'Co otrzymasz' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: faktura.pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Wyczyść historię' }))
+    expect(screen.queryByRole('heading', { name: 'Umowa serwisowa' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Co otrzymasz' })).toBeInTheDocument()
+  })
+
+  it('keeps a saved result open when another entry is removed', async () => {
+    saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Pokaż wynik: umowa.pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: faktura.pdf' }))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Wynik z historii: umowa.pdf')
+    expect(screen.getByRole('heading', { name: 'Umowa serwisowa' })).toBeInTheDocument()
+  })
+
   it('does not carry «Skopiowano» over to another saved result', async () => {
     saveInHistory({ id: 'a', fileName: 'umowa.pdf' }, { id: 'b', fileName: 'faktura.pdf' })
     const user = userEvent.setup()

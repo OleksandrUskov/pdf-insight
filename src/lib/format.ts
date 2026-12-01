@@ -37,3 +37,13 @@ export function listInPolish(items: readonly string[]): string {
   if (items.length < 2) return items.join('')
   return `${items.slice(0, -1).join(', ')} i ${items.at(-1) ?? ''}`
 }
+
+/**
+ * A quoted sentence that ends the sentence around it gives up its own full stop: „…bezpłatna”.
+ * rather than „…bezpłatna.”. The stop goes only where it surely ends a sentence: after a digit, a
+ * word of five letters or more, an acronym such as «PLN», or «zł». After a shorter word it may be
+ * an abbreviation («2026 r.», «tys.», «sp. z o.o.», «S.A.»), and it stays.
+ */
+export function withoutFinalStop(text: string): string {
+  return /(?:\d|\p{L}{5}|\p{Lu}{2}|zł)\.$/u.test(text) ? text.slice(0, -1) : text
+}

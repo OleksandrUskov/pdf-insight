@@ -59,6 +59,21 @@ describe('DiagnosticsPanel', () => {
     expect(screen.getAllByRole('button')).toHaveLength(8)
   })
 
+  it('says in plain Polish why it is in the demo and what a run does', async () => {
+    await renderOpen(done)
+
+    expect(
+      screen.getByText(
+        'Ten panel celowo zostawiono w wersji demo: pozwala sprawdzić obsługę błędów bez odłączania internetu.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Ponownie analizuje wczytany dokument, symulując jeden błąd. Błędy po stronie serwera są nakładane na prawdziwą odpowiedź modelu.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('shows how the last run went: model, attempts, repairs and time', async () => {
     await renderOpen(done)
 

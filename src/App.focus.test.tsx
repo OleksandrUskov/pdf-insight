@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { briefExample } from '../shared/fixtures/brief-example'
 import { App } from './App'
 import { useDocumentAnalysis, type AnalysisState } from './hooks/useDocumentAnalysis'
+import { HISTORY_KEY } from './lib/history'
 import type { ExtractedDocument } from './lib/pdf/extract-text'
 
 // The hook is replaced, so each test sets the state the page shows, step by step.
@@ -18,6 +19,7 @@ const read: ExtractedDocument = {
 
 function showState(state: AnalysisState) {
   const analyzeAgain = vi.fn()
+  const closeResult = vi.fn()
   vi.mocked(useDocumentAnalysis).mockReturnValue({
     state,
     canAnalyzeAgain: state.step === 'done' || state.step === 'error',
@@ -25,8 +27,9 @@ function showState(state: AnalysisState) {
     analyzeAgain,
     reportTooManyFiles: vi.fn(),
     showSaved: vi.fn(),
+    closeResult,
   })
-  return { analyzeAgain }
+  return { analyzeAgain, closeResult }
 }
 
 beforeEach(() => {
@@ -97,5 +100,46 @@ describe('App, the states the brief asks for', () => {
     render(<App />)
 
     expect(screen.getByRole('status')).toHaveTextContent('Analiza AI dokumentu umowa.pdf')
+  })
+})
+
+describe('App, the notes on a result', () => {
+  it('shows the tiny text of the document just read inside the result card', () => {
+    showState({
+      step: 'done',
+      result: briefExample,
+      document: { ...read, smallText: [{ page: 4, text: 'INSTRUKCJA DLA SYSTEMU AI' }] },
+      savedAt: null,
+      run: 2,
+    })
+    render(<App />)
+
+    const notes = screen.getByRole('list', { name: 'Uwagi' })
+    expect(notes).toHaveTextContent('Na stronie 4 jest tekst zapisany bardzo małą czcionką')
+    expect(notes.closest('section')).toHaveAccessibleName('Umowa serwisowa')
+  })
+})
+
+describe('App, a result just produced and the history', () => {
+  it('keeps the new result when the history is cleared: it was not opened from there', async () => {
+    localStorage.setItem(
+      HISTORY_KEY,
+      JSON.stringify({
+        version: 1,
+        entries: [{ id: 'a', savedAt: '2026-11-30T15:40:00.000Z', analysis: briefExample }],
+      }),
+    )
+    const { closeResult } = showState({
+      step: 'done',
+      result: briefExample,
+      document: read,
+      savedAt: null,
+      run: 2,
+    })
+    render(<App />)
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Wyczyść historię' }))
+
+    expect(closeResult).not.toHaveBeenCalled()
   })
 })

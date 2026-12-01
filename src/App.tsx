@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { DiagnosticsPanel } from './components/DiagnosticsPanel'
-import { DocumentWarnings } from './components/DocumentWarnings'
 import { HistoryList } from './components/HistoryList'
 import { JsonPreview } from './components/JsonPreview'
 import { PrivacyNotice } from './components/PrivacyNotice'
@@ -72,10 +71,19 @@ function EmptyState() {
 
 export function App() {
   const history = useHistory()
-  const { state, canAnalyzeAgain, analyzeFile, analyzeAgain, reportTooManyFiles, showSaved } =
-    useDocumentAnalysis({
-      onResult: history.add,
-    })
+  const {
+    state,
+    canAnalyzeAgain,
+    analyzeFile,
+    analyzeAgain,
+    reportTooManyFiles,
+    showSaved,
+    closeResult,
+  } = useDocumentAnalysis({
+    onResult: history.add,
+  })
+  // A result opened from the history goes with its entry: the page must not go on calling it saved.
+  const openedEntry = state.step === 'done' ? state.entryId : undefined
   const busy =
     state.step === 'reading' || state.step === 'recognizing' || state.step === 'analyzing'
   const statusRef = useRef<HTMLDivElement>(null)
@@ -140,12 +148,7 @@ export function App() {
         {state.step === 'done' && (
           // A different result mounts afresh: no «Skopiowano» or open table carried over from the last.
           <Fragment key={state.run}>
-            <DocumentWarnings
-              pagesWithoutText={state.result.meta?.pagesWithoutText ?? []}
-              ocrPages={state.result.meta?.ocrPages ?? []}
-              smallText={state.document?.smallText ?? []}
-            />
-            <ResultView result={state.result} />
+            <ResultView result={state.result} smallText={state.document?.smallText ?? []} />
             <JsonPreview result={state.result} />
           </Fragment>
         )}
@@ -161,8 +164,14 @@ export function App() {
             })
             showResultHeading()
           }}
-          onRemove={history.remove}
-          onClear={history.clear}
+          onRemove={(id) => {
+            history.remove(id)
+            if (id === openedEntry) closeResult()
+          }}
+          onClear={() => {
+            history.clear()
+            if (openedEntry !== undefined) closeResult()
+          }}
         />
 
         <DiagnosticsPanel

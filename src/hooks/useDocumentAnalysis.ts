@@ -32,6 +32,8 @@ export type AnalysisState =
       result: Analysis
       document: ExtractedDocument | null
       savedAt: string | null
+      /** The history entry it was opened from: removing that entry closes it. */
+      entryId?: string
       /** The run that showed it: every result shown is a new run, even the same one opened twice. */
       run: number
     }
@@ -218,7 +220,19 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
   /** Shows a saved result as it was, without reading the PDF or calling the AI again. */
   const showSaved = useCallback((entry: HistoryEntry) => {
     const run = ++currentRun.current
-    setState({ step: 'done', result: entry.analysis, document: null, savedAt: entry.savedAt, run })
+    setState({
+      step: 'done',
+      result: entry.analysis,
+      document: null,
+      savedAt: entry.savedAt,
+      entryId: entry.id,
+      run,
+    })
+  }, [])
+
+  /** Back to the empty page, for a saved result whose history entry is gone. */
+  const closeResult = useCallback(() => {
+    setState({ step: 'idle' })
   }, [])
 
   return {
@@ -228,5 +242,6 @@ export function useDocumentAnalysis({ onResult }: Options = {}) {
     analyzeAgain,
     reportTooManyFiles,
     showSaved,
+    closeResult,
   }
 }
