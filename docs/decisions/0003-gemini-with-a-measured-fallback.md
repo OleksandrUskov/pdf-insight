@@ -36,7 +36,9 @@ address.
 
 ## Consequences
 
-- When Gemini answers, a result takes about 15 seconds.
+- When Gemini answers, the test contract takes 10–16 seconds from upload to result (six live runs on
+  1 December 2026). A second answer, after the first failed a check of
+  [0004](0004-trust-nothing-the-model-says.md), doubles that to about 27–30 seconds.
 - When the fallback answers, the result is slower and sparser. On the test contract it took between
   23 and 38 seconds across runs and listed 3 amounts and 2 dates, where Gemini listed 61 amounts and
   34 dates. The request may then take up to 50 seconds, because a late result is better than an

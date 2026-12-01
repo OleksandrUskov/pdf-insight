@@ -100,7 +100,7 @@ node e2e/live-check.ts <pdf>   # end to end on the live demo; spends the free AI
   to the AI in 6 pt text on page 4, while its body text is about 11.6 pt. Size is judged per run,
   not per line: pdf.js joins a tiny sentence written after body text into the body's line, so the
   line's height alone would hide it. From three words, so a footnote mark is not reported.
-- Every request must fit every model in the chain. The fallback, Llama 3.3 70B on Workers AI, reads
+- Every first attempt must fit every model in the chain. The fallback, Llama 3.3 70B on Workers AI, reads
   24,000 tokens with its answer; `MAX_REQUEST_CHARS` (30,000) was measured with its tokenizer, and
   `worker/src/request-budget.test.ts` checks the arithmetic. A new fallback model means measuring
   again. Long documents are split in the browser (decision 0005), never in the Worker: a free Worker
