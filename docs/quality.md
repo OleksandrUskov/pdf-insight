@@ -6,7 +6,7 @@ prompt version `2026-12-01.1`, on 1 December 2026.
 ## The test contract from the brief
 
 Six runs, at 360 px through the file input and at 1280 px with the file dropped outside the upload
-zone (`e2e/live-check.ts`): 10.4–15.5 s from upload to result, one model answer each, OCR of page 11
+zone (`e2e/live-check.ts`): 10.4 to 15.5 s from upload to result, one model answer each, OCR of page 11
 included.
 
 - **Type, language and date:** `umowa`, `pl`, `2026-03-12`: the date the contract was concluded, not
@@ -20,7 +20,7 @@ included.
 - **Scan:** page 11 has no text layer. Gemini reads its image
   ([decision 0006](decisions/0006-scanned-pages-read-by-gemini.md)), so the result carries the
   annex: the monthly fee rises from 12 300 to 13 100 PLN from 1 April 2027, the users from 120 to 135.
-- **Amounts:** 26–65 per run, each grounded in the text, table cells without a currency included.
+- **Amounts:** 26 to 65 per run, each grounded in the text, table cells without a currency included.
 
 Before the fixes of the final review, three of seven runs needed a second answer: 28.8 and 29.0 s
 from upload, and 26.5 s for a re-analysis that skipped reading and OCR. The summary named amounts
@@ -33,7 +33,7 @@ English. Both are checked now; `meta.retryReasons` says why a second answer was 
 - **A Polish report** with «2,5 miliona złotych», «1,8 miliona złotych» and «350 tysięcy złotych»:
   2 500 000, 1 800 000 and 350 000 PLN, in 3.4 s.
 - **Three invoices in one PDF:** each invoice's number, dates and payment term now reach the model;
-  they were removed as running headers before. 20 amounts, in 5–6 s.
+  they were removed as running headers before. 20 amounts, in 5 to 6 s.
 - **The brief itself:** a Polish summary in 2.3 s, with no amounts listed. A quote such as «10 MB»
   can no longer take the model's currency: only a figure standing alone, as a table cell is, may.
 - **A 41-page annual report** (118,586 characters, generated for the test) went in five parts in

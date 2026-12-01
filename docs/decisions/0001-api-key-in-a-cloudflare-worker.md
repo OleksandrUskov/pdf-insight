@@ -1,4 +1,4 @@
-# 0001 — The AI key lives in a Cloudflare Worker
+# 0001. The AI key lives in a Cloudflare Worker
 
 - **Status:** accepted, 2026-11-30. Extended by [0005](0005-requests-sized-for-every-model.md)
   (`POST /api/merge`) and [0006](0006-scanned-pages-read-by-gemini.md) (`POST /api/ocr`).

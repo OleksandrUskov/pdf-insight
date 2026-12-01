@@ -8,8 +8,8 @@ be downloaded as JSON.
 
 **Live demo: https://oleksandruskov.github.io/pdf-insight/**
 
-A document usually takes 5–20 seconds; the 12-page test contract from the brief, with its scanned
-page, takes 10–20.
+A document usually takes 5 to 20 seconds. The 12-page test contract from the brief, with its scanned
+page, takes 10 to 20.
 
 **Contents:** [What you get](#what-you-get) · [How it works](#how-it-works) ·
 [The brief's requirements](#the-briefs-requirements) · [Where to read the code](#where-to-read-the-code) ·
@@ -20,7 +20,7 @@ page, takes 10–20.
 
 ## What you get
 
-- A summary of 3–5 sentences in the language of the document.
+- A summary of 3 to 5 sentences in the language of the document.
 - Key points, the organisations and people named, every amount and every date.
 - For each amount and date, the exact words it was read from and the page.
 - Warnings about scanned pages, hidden text and instructions aimed at an AI.
@@ -66,7 +66,7 @@ More detail: [measured quality](docs/quality.md) · [design decisions](docs/deci
 | ---- | ---------------------------------------------- | ------ | ------------------------------------- |
 | F-01 | Drag & drop and file picker, PDF only, ≤ 10 MB | ✅     | `UploadZone`, `lib/pdf/check-file.ts` |
 | F-02 | Text from PDFs with a text layer               | ✅     | `lib/pdf/` (pdf.js in the browser)    |
-| F-03 | 3–5 sentences in the document's language       | ✅     | `worker/src/prompt.ts`, `analyze.ts`  |
+| F-03 | 3 to 5 sentences in the document's language    | ✅     | `worker/src/prompt.ts`, `analyze.ts`  |
 | F-04 | Data in the brief's schema, validated          | ✅     | `shared/analysis-schema.ts` (Zod)     |
 | F-05 | Readable results, JSON preview and download    | ✅     | `ResultView`, `JsonPreview`           |
 | F-06 | Loading, error with retry, empty state         | ✅     | `App`, `useDocumentAnalysis`          |
@@ -134,12 +134,12 @@ CI runs them on every pull request. `node e2e/live-check.ts <pdf>` tests the liv
 ## Known limitations
 
 - Both AI services run on free tiers: 500 requests a day for each Gemini model. The fallback model is
-  slower (23–38 s on the test contract) and finds less.
+  slower (23 to 38 s on the test contract) and finds less.
 - When the first answer fails a check, the model answers twice, which takes about 30 s on the test
   contract. `meta.retryReasons` in the result says why.
 - Up to 150,000 characters per document, and up to five scanned pages, read by Gemini only.
 - The prompt asks for at most 30 amounts and 25 dates, so that a long price list cannot push the
-  answer past the model's 8,192 output tokens. Gemini often lists more, 26–65 amounts on the test
+  answer past the model's 8,192 output tokens. Gemini often lists more, 26 to 65 amounts on the test
   contract, and the app keeps every one it finds in the document; a run can still miss some.
 - The summary is checked for money and language only. Names are checked for presence, not type.
 - Not read correctly: tables stated in thousands (w tys. zł), negative amounts, and a quote holding

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { DiagnosticsPanel } from './components/DiagnosticsPanel'
 import { HistoryList } from './components/HistoryList'
@@ -9,6 +9,7 @@ import { UploadZone } from './components/UploadZone'
 import { useDocumentAnalysis, type AnalysisState } from './hooks/useDocumentAnalysis'
 import { useHistory } from './hooks/useHistory'
 import { formatDateTime } from './lib/display'
+import { textFingerprint } from './lib/history'
 
 function statusText(state: AnalysisState): string {
   switch (state.step) {
@@ -82,8 +83,17 @@ export function App() {
   } = useDocumentAnalysis({
     onResult: history.add,
   })
-  // A result opened from the history goes with its entry: the page must not go on calling it saved.
-  const openedEntry = state.step === 'done' ? state.entryId : undefined
+  // The history entry of the result on screen: the one it was opened from, or the one saved from the
+  // text just analysed. The result goes with that entry, as the reader sees the two as one thing.
+  const shownDocument = state.step === 'done' ? state.document : null
+  const shownText = useMemo(
+    () => (shownDocument ? textFingerprint(shownDocument.pages) : null),
+    [shownDocument],
+  )
+  const shownEntry =
+    state.step === 'done'
+      ? (state.entryId ?? history.entries.find((entry) => entry.fingerprint === shownText)?.id)
+      : undefined
   const busy =
     state.step === 'reading' || state.step === 'recognizing' || state.step === 'analyzing'
   const statusRef = useRef<HTMLDivElement>(null)
@@ -166,11 +176,11 @@ export function App() {
           }}
           onRemove={(id) => {
             history.remove(id)
-            if (id === openedEntry) closeResult()
+            if (id === shownEntry) closeResult()
           }}
           onClear={() => {
             history.clear()
-            if (openedEntry !== undefined) closeResult()
+            if (shownEntry !== undefined) closeResult()
           }}
         />
 

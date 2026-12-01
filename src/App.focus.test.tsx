@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { briefExample } from '../shared/fixtures/brief-example'
 import { App } from './App'
 import { useDocumentAnalysis, type AnalysisState } from './hooks/useDocumentAnalysis'
-import { HISTORY_KEY } from './lib/history'
+import { HISTORY_KEY, textFingerprint } from './lib/history'
 import type { ExtractedDocument } from './lib/pdf/extract-text'
 
 // The hook is replaced, so each test sets the state the page shows, step by step.
@@ -120,22 +120,60 @@ describe('App, the notes on a result', () => {
   })
 })
 
-describe('App, a result just produced and the history', () => {
-  it('keeps the new result when the history is cleared: it was not opened from there', async () => {
+describe('App, a result just produced and its history entry', () => {
+  /** Saves entries in this order; `text` is the text an entry was analysed from. */
+  function saveEntries(...entries: { id: string; fileName: string; text: string }[]) {
     localStorage.setItem(
       HISTORY_KEY,
       JSON.stringify({
         version: 1,
-        entries: [{ id: 'a', savedAt: '2026-11-30T15:40:00.000Z', analysis: briefExample }],
+        entries: entries.map(({ id, fileName, text }) => ({
+          id,
+          savedAt: '2026-11-30T15:40:00.000Z',
+          fingerprint: textFingerprint([{ text }]),
+          analysis: { ...briefExample, document: { ...briefExample.document, fileName } },
+        })),
       }),
     )
-    const { closeResult } = showState({
-      step: 'done',
-      result: briefExample,
-      document: read,
-      savedAt: null,
-      run: 2,
-    })
+  }
+
+  const justProduced: AnalysisState = {
+    step: 'done',
+    result: briefExample,
+    document: read,
+    savedAt: null,
+    run: 2,
+  }
+
+  it('closes the new result when its own entry is removed, and not when another one is', async () => {
+    saveEntries(
+      { id: 'other', fileName: 'faktura.pdf', text: 'Faktura VAT' },
+      { id: 'own', fileName: 'umowa.pdf', text: 'Umowa serwisowa' },
+    )
+    const { closeResult } = showState(justProduced)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: faktura.pdf' }))
+    expect(closeResult).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Usuń z historii: umowa.pdf' }))
+    expect(closeResult).toHaveBeenCalledOnce()
+  })
+
+  it('closes the new result when the history that holds it is cleared', async () => {
+    saveEntries({ id: 'own', fileName: 'umowa.pdf', text: 'Umowa serwisowa' })
+    const { closeResult } = showState(justProduced)
+    render(<App />)
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Wyczyść historię' }))
+
+    expect(closeResult).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a new result the history does not hold when the history is cleared', async () => {
+    saveEntries({ id: 'other', fileName: 'faktura.pdf', text: 'Faktura VAT' })
+    const { closeResult } = showState(justProduced)
     render(<App />)
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Wyczyść historię' }))

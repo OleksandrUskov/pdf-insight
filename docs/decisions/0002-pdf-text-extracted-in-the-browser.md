@@ -1,4 +1,4 @@
-# 0002 — The PDF is read in the browser, and only its text is sent
+# 0002. The PDF is read in the browser, and only its text is sent
 
 - **Status:** accepted, 2026-11-30. Changed by [0006](0006-scanned-pages-read-by-gemini.md): the
   images of up to five scanned pages are sent too, for OCR.

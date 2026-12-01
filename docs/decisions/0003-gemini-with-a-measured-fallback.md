@@ -1,4 +1,4 @@
-# 0003 — Gemini answers, Workers AI stands in, both chosen by measurement
+# 0003. Gemini answers, Workers AI stands in, both chosen by measurement
 
 - **Status:** accepted, 2026-11-30. Extended by
   [0007](0007-a-second-gemini-model-and-retries.md): a second Gemini model is asked before the
@@ -19,7 +19,7 @@ a real 12-page Polish contract, so each candidate was run on the test contract t
 structured output. The response schema is generated from the same Zod schema the answer is
 validated with, so the two cannot drift apart. Measured on the test contract from the deployed
 Worker: 13.8 s and a valid answer on the first attempt. The same run in a browser, from upload to
-the rendered result: 14.0–14.5 s.
+the rendered result: 14.0 to 14.5 s.
 
 **Fallback: Workers AI, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`**, through the Worker's `AI`
 binding, which needs no key. It answers when Gemini does not: an HTTP error, an exhausted quota, or
@@ -38,9 +38,9 @@ address.
 
 ## Consequences
 
-- When Gemini answers, the test contract takes 10–16 seconds from upload to result (six live runs on
+- When Gemini answers, the test contract takes 10 to 16 seconds from upload to result (six live runs on
   1 December 2026). A second answer, after the first failed a check of
-  [0004](0004-trust-nothing-the-model-says.md), doubles that to about 27–30 seconds.
+  [0004](0004-trust-nothing-the-model-says.md), doubles that to about 27 to 30 seconds.
 - When the fallback answers, the result is slower and sparser. On the test contract it took between
   23 and 38 seconds across runs and listed 3 amounts and 2 dates, where Gemini listed 61 amounts and
   34 dates. The request may then take up to 50 seconds, because a late result is better than an

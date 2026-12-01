@@ -1,4 +1,4 @@
-# CLAUDE.md — PDF Insight
+# CLAUDE.md for PDF Insight
 
 Instructions for Claude Code and any other AI agent working in this repository. Read it before
 changing anything: it is the project's memory, and it is kept up to date in the same pull requests
@@ -7,7 +7,7 @@ that change the code.
 ## What this is
 
 A React + TypeScript single-page app hosted on GitHub Pages. The user drops a PDF, the browser
-extracts its text, a Cloudflare Worker sends the text to an LLM, and the app shows a 3–5 sentence
+extracts its text, a Cloudflare Worker sends the text to an LLM, and the app shows a 3 to 5 sentence
 summary plus structured data that can be downloaded as JSON. It is a recruitment task; the rules
 marked "brief" below are hard requirements, and breaking one fails the task.
 

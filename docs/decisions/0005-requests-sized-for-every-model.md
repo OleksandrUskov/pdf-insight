@@ -1,4 +1,4 @@
-# 0005 — Every first attempt fits every model; long documents go in parts
+# 0005. Every first attempt fits every model; long documents go in parts
 
 - **Status:** accepted, 2026-11-30. Its single retry of Gemini is replaced by
   [0007](0007-a-second-gemini-model-and-retries.md).
@@ -15,7 +15,7 @@ F-08 asks for long documents to be split and the results merged. Two models answ
 | Limit                          | Gemini `gemini-3.5-flash-lite`, free tier  | Llama 3.3 70B fp8-fast, Workers AI |
 | ------------------------------ | ------------------------------------------ | ---------------------------------- |
 | Window, answer included        | far larger than any document here          | 24,000 tokens                      |
-| Requests / input tokens / min. | 15 / 250,000 (AI Studio, for this project) | –                                  |
+| Requests / input tokens / min. | 15 / 250,000 (AI Studio, for this project) | n/a                                |
 | Requests a day                 | 500                                        | 10,000 neurons a day, free         |
 
 The first version split documents into 60,000-character parts, a round number. On 30.11 Gemini
@@ -70,7 +70,7 @@ top; what Gemini refuses with 429 goes to the next model in the chain
   document, where each part now has its own for amounts and dates.
 - **Splitting in the Worker.** One request from the browser, but several model answers parsed and
   checked in one Worker request, against the 10 ms of CPU a free Worker gets.
-- **Merging without a model, by joining the parts' summaries.** Either the summary breaks the 3–5
+- **Merging without a model, by joining the parts' summaries.** Either the summary breaks the 3 to 5
   sentence rule, or it describes only the first part.
 
 ## Consequences
