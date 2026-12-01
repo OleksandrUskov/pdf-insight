@@ -72,10 +72,19 @@ function EmptyState() {
 
 export function App() {
   const history = useHistory()
-  const { state, canAnalyzeAgain, analyzeFile, analyzeAgain, reportTooManyFiles, showSaved } =
-    useDocumentAnalysis({
-      onResult: history.add,
-    })
+  const {
+    state,
+    canAnalyzeAgain,
+    analyzeFile,
+    analyzeAgain,
+    reportTooManyFiles,
+    showSaved,
+    closeResult,
+  } = useDocumentAnalysis({
+    onResult: history.add,
+  })
+  // A result opened from the history goes with its entry: the page must not go on calling it saved.
+  const openedEntry = state.step === 'done' ? state.entryId : undefined
   const busy =
     state.step === 'reading' || state.step === 'recognizing' || state.step === 'analyzing'
   const statusRef = useRef<HTMLDivElement>(null)
@@ -161,8 +170,14 @@ export function App() {
             })
             showResultHeading()
           }}
-          onRemove={history.remove}
-          onClear={history.clear}
+          onRemove={(id) => {
+            history.remove(id)
+            if (id === openedEntry) closeResult()
+          }}
+          onClear={() => {
+            history.clear()
+            if (openedEntry !== undefined) closeResult()
+          }}
         />
 
         <DiagnosticsPanel

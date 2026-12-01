@@ -189,4 +189,22 @@ describe('useDocumentAnalysis', () => {
     expect(saved?.document.fileName).toBe('umowa.pdf')
     expect(analysed).toEqual(textDocument('umowa.pdf'))
   })
+
+  it('opens a saved result with the id of its entry, and closes it back to the empty page', () => {
+    const { result } = renderHook(() => useDocumentAnalysis())
+
+    act(() => {
+      result.current.showSaved({
+        id: 'a',
+        savedAt: '2026-11-30T15:40:00.000Z',
+        analysis: briefExample,
+      })
+    })
+    expect(result.current.state).toMatchObject({ step: 'done', document: null, entryId: 'a' })
+
+    act(() => {
+      result.current.closeResult()
+    })
+    expect(result.current.state).toEqual({ step: 'idle' })
+  })
 })
